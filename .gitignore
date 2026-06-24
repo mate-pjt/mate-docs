@@ -1,0 +1,4 @@
+.DS_Store
+
+# Obsidian local app state. The wiki itself is plain Markdown.
+.obsidian/

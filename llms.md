@@ -1,0 +1,55 @@
+# Mate LLM Wiki
+
+> Mate는 시공업체가 자기 조건에 맞는 나라장터 공고를 추천받고, 이후 분석업체 매칭과 전자계약까지 확장하는 서비스를 목표로 한다.
+
+이 파일은 사람과 LLM이 프로젝트 맥락을 빠르게 잡기 위한 진입점이다.
+
+## 먼저 읽을 문서
+
+- [프로젝트 전체 지도](docs/00-project-map.md)
+- [공고 도메인](docs/domain/bid-notice.md)
+- [공고 추천 도메인과 데이터 적재 흐름](docs/domain/bid-notice-recommendation-flow.md)
+- [업체 정보와 외부 데이터](docs/domain/company-profile-data.md)
+- [Repo 구조와 역할](docs/architecture/repo-structure.md)
+- [Airflow 데이터 파이프라인](docs/architecture/data-pipeline-airflow.md)
+- [Backend jOOQ 정책](docs/architecture/backend-jooq.md)
+- [Source Payload 정책](docs/architecture/source-payload-policy.md)
+- [LLM Wiki 운영체계](docs/architecture/llm-wiki-operating-system.md)
+- [Feature Notes](docs/features/README.md)
+- [Study Notes](docs/study/README.md)
+
+## 중요한 결정
+
+- [ADR-0001 Airflow를 수집 경로로 사용](docs/decisions/ADR-0001-use-airflow-for-collection.md)
+- [ADR-0002 JPA 대신 jOOQ 사용](docs/decisions/ADR-0002-use-jooq-instead-of-jpa.md)
+- [ADR-0003 Source Payload 부분 성공 처리](docs/decisions/ADR-0003-source-payload-partial-success.md)
+
+## 현재 작업판
+
+- [source-payload-normalization](workboard/source-payload-normalization.md)
+
+## 반복 방지 기록
+
+- [Lessons Index](docs/lessons/README.md)
+- [Long Transaction 알림 설계 메모](docs/lessons/long-transaction-notification.md)
+
+## 기능/학습 기록
+
+- [Source Payload Normalization](docs/features/backend/source-payload-normalization.md)
+- [jOOQ와 JDBC Driver](docs/study/backend/jooq-and-jdbc-driver.md)
+- [Testcontainers 작동 원리](docs/study/backend/testcontainers.md)
+- [구조화 로깅과 MDC](docs/study/backend/structured-logging-mdc.md)
+
+## 참고한 LLM Wiki 자료
+
+- [LLM Wiki 영상 노트](docs/references/llm-wiki-video-notes.md)
+
+## 기록 원칙
+
+- 실행 로그는 남기지 않는다.
+- Git commit, PR, task 파일로 충분한 내용은 wiki에 중복 기록하지 않는다.
+- 반복해서 참조할 도메인 지식, 설계 이유, 운영 정책은 wiki에 남긴다.
+- 현재 큰 작업의 slice별 진행 상태는 `workboard`에 남긴다.
+- 작업 중 같은 혼동, 장애, 설계 논점이 반복될 가능성이 있으면 `docs/lessons` 또는 `docs/decisions`로 승격한다.
+- 기능의 목적, 요구사항 해석, 핵심 설계, 테스트 전략, 운영 고려는 `docs/features`에 남긴다.
+- 개인 학습, 면접 설명, 블로그 초안이 될 기술 개념은 `docs/study`에 남긴다.
