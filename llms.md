@@ -26,7 +26,7 @@
 
 ## 현재 작업판
 
-- [source-payload-normalization](workboard/source-payload-normalization.md)
+- [bid-notice-query-api](workboard/bid-notice-query-api.md)
 
 ## 반복 방지 기록
 

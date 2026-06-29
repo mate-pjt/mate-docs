@@ -26,4 +26,5 @@
 
 ## 현재 기능 노트
 
+- [Bid Notice Query API](backend/bid-notice-query-api.md)
 - [Source Payload Normalization](backend/source-payload-normalization.md)
