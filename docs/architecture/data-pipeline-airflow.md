@@ -58,7 +58,7 @@ flowchart TD
     B --> C["send_source_payload<br/>backend ingest API 호출"]
     C --> D["store_source_payload<br/>원본 JSON 저장"]
     D --> E["normalize_bid_notices<br/>공고 기본 정보 정규화"]
-    E --> F["upsert_search_indexes<br/>업종/지역/정정 여부 색인"]
+    E --> F["upsert_search_indexes<br/>업종/지역/금액/마감일 색인"]
 ```
 
 `daily_nara_bid_sync`는 하나의 Airflow DAG다.
@@ -73,7 +73,7 @@ DAG는 "나라장터 공고 데이터를 주기적으로 수집하고, 추천에
 | `send_source_payload` | 가져온 원본 응답을 backend에 전달한다 | Airflow |
 | `store_source_payload` | 원본 JSON을 중복 없이 저장한다 | Backend |
 | `normalize_bid_notices` | 원본에서 공고 기본 정보를 뽑아 `bid_notices`에 저장한다 | Backend |
-| `upsert_search_indexes` | 업종/지역/정정 여부 등 추천 필터용 데이터를 갱신한다 | Backend |
+| `upsert_search_indexes` | 업종/지역/금액/마감일 등 추천 필터용 데이터를 갱신한다 | Backend |
 
 Airflow task 이름은 기술적인 이름이지만, 실제 의미는 "외부 데이터를 가져와서 backend에 넘기는 단계"다.
 
@@ -199,7 +199,7 @@ AI 결과가 우리가 정한 JSON schema에 맞는지 검사한다.
 예:
 
 ```text
-이 공고는 전기공사업 + 서울 + 2억대 + 마감 3일 남음 + 정정공고 아님
+이 공고는 전기공사업 + 서울 + 2억대 + 마감 3일 남음
 ```
 
 ## Airflow와 backend의 경계
@@ -335,7 +335,7 @@ Airflow가 새 공고 발견
 목표:
 
 - 새 공고 반영
-- 정정공고 반영
+- 변경 공고 반영
 - 마감일 변경 등 업데이트 반영
 
 ### 백필
