@@ -22,7 +22,7 @@ Mate에서는 LLM Wiki를 다음 용도로 사용한다.
 - 도메인 합의 유지
 - repo 간 경계 유지
 - 반복되는 설계 논점 방지
-- 구현/test/review agent 간 slice 상태 공유
+- Linear issue를 이해하는 데 필요한 배경 지식 제공
 - 면접/학습용 설명 축적
 
 ## 실패하는 LLM Wiki 패턴
@@ -39,7 +39,7 @@ Mate에서는 LLM Wiki를 다음 용도로 사용한다.
 1. `AGENTS.md`는 짧고 강한 실행 규칙만 둔다.
 2. `llms.md`는 LLM Wiki의 진입점으로 둔다.
 3. 영구 지식은 `docs`에 둔다.
-4. 현재 track 진행 상태는 `workboard`에 둔다.
+4. 현재 track 진행 상태는 Linear에 둔다.
 5. 반복될 문제 해결 기록은 `docs/lessons`에 둔다.
 6. 중요한 결정은 `docs/decisions`에 ADR로 둔다.
 7. 단순 실행 로그는 남기지 않는다.

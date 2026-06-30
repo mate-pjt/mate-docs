@@ -75,4 +75,4 @@ DB 연결 실패, SQL 오류, 코드 오류는 payload 전체 실패로 처리�
 
 - [Source Payload 정책](../../architecture/source-payload-policy.md)
 - [ADR-0003 Source Payload 부분 성공 처리](../../decisions/ADR-0003-source-payload-partial-success.md)
-- [source-payload-normalization workboard](../../../workboard/source-payload-normalization.md)
+- [source-payload-normalization archived workboard](../../../workboard/source-payload-normalization.md)

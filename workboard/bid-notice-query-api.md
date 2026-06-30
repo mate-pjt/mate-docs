@@ -1,5 +1,9 @@
 # Bid Notice Query API Workboard
 
+> Archive: 이 파일은 Linear 도입 전 사용하던 과거 진행판이다.
+> 현재 작업 상태, 담당, 다음 액션은 Linear에서 관리한다.
+> 새 작업은 이 파일이나 `workboard/`에 추가하지 않는다.
+
 ## Track
 
 `bid-notice-query-api`
