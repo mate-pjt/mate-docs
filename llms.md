@@ -9,12 +9,15 @@
 - [프로젝트 전체 지도](docs/00-project-map.md)
 - [공고 도메인](docs/domain/bid-notice.md)
 - [공고 추천 도메인과 데이터 적재 흐름](docs/domain/bid-notice-recommendation-flow.md)
+- [업종 마스터 도메인](docs/domain/industry-master.md)
 - [업체 정보와 외부 데이터](docs/domain/company-profile-data.md)
 - [Repo 구조와 역할](docs/architecture/repo-structure.md)
 - [Airflow 데이터 파이프라인](docs/architecture/data-pipeline-airflow.md)
 - [Backend jOOQ 정책](docs/architecture/backend-jooq.md)
 - [Source Payload 정책](docs/architecture/source-payload-policy.md)
+- [Linear 작업 관리 정책](docs/architecture/linear-work-tracking.md)
 - [LLM Wiki 운영체계](docs/architecture/llm-wiki-operating-system.md)
+- [도메인 문서 작성 가이드](docs/architecture/domain-document-writing-guide.md)
 - [Feature Notes](docs/features/README.md)
 - [Study Notes](docs/study/README.md)
 
@@ -24,9 +27,11 @@
 - [ADR-0002 JPA 대신 jOOQ 사용](docs/decisions/ADR-0002-use-jooq-instead-of-jpa.md)
 - [ADR-0003 Source Payload 부분 성공 처리](docs/decisions/ADR-0003-source-payload-partial-success.md)
 
-## 현재 작업판
+## 현재 작업 상태
 
-- [bid-notice-query-api](workboard/bid-notice-query-api.md)
+현재 해야 할 일, 진행 상태, 담당, 다음 액션은 Linear에서 관리한다.
+
+LLM Wiki에는 Linear issue를 이해하는 데 필요한 도메인/아키텍처/결정/학습 문서만 남긴다.
 
 ## 반복 방지 기록
 
@@ -49,7 +54,7 @@
 - 실행 로그는 남기지 않는다.
 - Git commit, PR, task 파일로 충분한 내용은 wiki에 중복 기록하지 않는다.
 - 반복해서 참조할 도메인 지식, 설계 이유, 운영 정책은 wiki에 남긴다.
-- 현재 큰 작업의 slice별 진행 상태는 `workboard`에 남긴다.
+- 현재 큰 작업의 slice별 진행 상태는 Linear에 남긴다.
 - 작업 중 같은 혼동, 장애, 설계 논점이 반복될 가능성이 있으면 `docs/lessons` 또는 `docs/decisions`로 승격한다.
 - 기능의 목적, 요구사항 해석, 핵심 설계, 테스트 전략, 운영 고려는 `docs/features`에 남긴다.
 - 개인 학습, 면접 설명, 블로그 초안이 될 기술 개념은 `docs/study`에 남긴다.
