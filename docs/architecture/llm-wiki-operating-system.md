@@ -6,6 +6,8 @@ Mate의 LLM Wiki는 대화 기록 저장소가 아니다.
 
 목적은 Codex, Claude, 사람 개발자가 다음 작업을 시작할 때 같은 결정을 반복해서 다시 묻지 않도록 하는 것이다.
 
+현재 해야 할 일, 담당, 상태, 다음 액션은 Linear에서 관리한다. LLM Wiki는 현재 진행판이 아니라 장기 기억이다.
+
 ## 핵심 구조
 
 ```mermaid
@@ -16,12 +18,12 @@ flowchart TD
     A --> E["features<br/>기능 해설"]
     A --> F["lessons<br/>반복 방지 메모"]
     A --> G["study<br/>학습 노트"]
-    A --> H["workboard<br/>현재 track 진행 상태"]
+    A --> H["Linear<br/>현재 작업 상태"]
 
-    G["mate-backend agent"] --> A
-    I["mate-pipelines agent"] --> A
-    G --> H
+    I["mate-backend agent"] --> A
+    J["mate-pipelines agent"] --> A
     I --> H
+    J --> H
 ```
 
 ## 문서별 책임
@@ -103,13 +105,13 @@ study 문서와 lessons 문서는 Notion Troubleshooting Log처럼 상세해야 
 
 좋은 문서는 제목, 도입, 문제의식, 흐름도, 내부 동작, 코드 레벨 예시, 디버깅 포인트, 최종 원칙, 결론이 자연스럽게 이어진다. 나중에 다시 읽으면 개념을 복원할 수 있어야 하고, 약간만 다듬으면 블로그 글로 발행할 수 있어야 한다.
 
-### `workboard`
+### Linear
 
-현재 큰 track의 slice 진행 상태를 맞추는 진행판이다.
+현재 큰 track의 slice 진행 상태를 맞추는 작업 관리 도구다.
 
-구현, 테스트, 리뷰 agent가 같은 slice 상태를 공유하기 위해 사용한다.
+구현, 테스트, 리뷰 agent가 같은 slice 상태를 공유할 때는 Linear issue를 기준으로 한다.
 
-workboard는 작업 후 기록용만이 아니다. 각 workflow가 시작하기 전에 현재 slice 상태를 확인하는 상황판이다.
+기존 `workboard/` 파일은 Linear 도입 전 archive로만 둔다. 앞으로 새 작업 상태는 `workboard`에 만들지 않는다.
 
 ## 무엇을 기록하는가
 
@@ -123,7 +125,6 @@ workboard는 작업 후 기록용만이 아니다. 각 workflow가 시작하기 
 - 비개발자와 새 동료가 도메인/기획/결정을 이해하는 데 필요한 배경 설명과 예시
 - 운영 장애나 반복 실수 방지에 필요한 메모
 - 여러 repo에 영향을 주는 도메인/아키텍처 합의
-- 현재 track의 slice별 Implement/Test/Review/Inspect 상태
 - 면접/학습/운영에서 다시 설명해야 할 핵심 개념
 
 기록하지 않는다:
@@ -143,13 +144,15 @@ workboard는 작업 후 기록용만이 아니다. 각 workflow가 시작하기 
 
 질문:
 
-1. 이번 작업이 `workboard`의 slice 상태를 바꾸는가?
-2. 이번 작업에서 장기적으로 남길 결정이 생겼는가?
-3. 같은 문제가 다시 발생하면 비용이 클 만큼 중요한 lesson이 있는가?
-4. backend와 pipelines 모두 알아야 하는 계약이나 경계가 바뀌었는가?
-5. 기능 해설서나 학습 노트로 남기면 이후 개발, 면접, 블로그에 재사용할 내용이 있는가?
+1. 이번 작업에서 장기적으로 남길 결정이 생겼는가?
+2. 같은 문제가 다시 발생하면 비용이 클 만큼 중요한 lesson이 있는가?
+3. backend와 pipelines 모두 알아야 하는 계약이나 경계가 바뀌었는가?
+4. 기능 해설서나 학습 노트로 남기면 이후 개발, 면접, 블로그에 재사용할 내용이 있는가?
+5. 비개발자나 새 동료가 이해해야 할 도메인 합의가 생겼는가?
 
 하나라도 `yes`면 `mate-docs`를 업데이트하거나, 현재 workflow가 파일 편집을 금지하는 경우 최종 응답에 업데이트 후보를 명시한다.
+
+현재 작업 상태만 바뀐 경우에는 LLM Wiki를 수정하지 않고 Linear를 업데이트한다.
 
 ## `llms.md` 인덱스 관리
 
@@ -162,7 +165,7 @@ workboard는 작업 후 기록용만이 아니다. 각 workflow가 시작하기 
 - 프로젝트의 현재 방향을 이해하는 데 필요한 문서
 - 새 agent가 작업 전에 읽어야 하는 문서
 - 반복 참조할 가능성이 높은 기능/학습/트러블슈팅 문서
-- 현재 진행 중인 track의 workboard
+- Linear issue를 이해하는 데 필요한 장기 문서
 
 등록하지 않아도 되는 것:
 
@@ -170,13 +173,13 @@ workboard는 작업 후 기록용만이 아니다. 각 workflow가 시작하기 
 - 아직 정제되지 않은 초안
 - 특정 task 안에서만 의미 있는 내부 기록
 
-`현재 작업판` 섹션은 design workflow가 관리한다.
+`현재 작업 상태`는 Linear가 관리한다.
 
-- 새 `active_track`가 승인되면 design workflow가 `workboard/{active_track}.md`를 만들거나 갱신한다.
-- 현재 진행 중인 큰 track만 `llms.md`의 `현재 작업판`에 둔다.
-- 완료된 track은 workboard 파일은 남기되 `llms.md` 메인 목록에서는 제거한다.
-- implement, test, review workflow는 workboard의 slice 상태를 갱신한다.
-- inspect workflow는 workboard와 task 문서가 맞는지 확인만 한다.
+- 새 track이 승인되면 design workflow는 Linear issue/project 생성 또는 갱신을 제안한다.
+- `llms.md`에는 현재 작업판을 두지 않는다.
+- 완료된 track의 진행 상태는 Linear/GitHub/commit history에서 확인한다.
+- implement, test, review workflow는 Linear issue와 현재 repo의 `tasks/*.md`를 기준으로 이어받는다.
+- inspect workflow는 Linear 상태, task 문서, git diff가 서로 충돌하지 않는지 확인한다.
 
 ## 독자 수준
 
@@ -197,20 +200,28 @@ workboard는 작업 후 기록용만이 아니다. 각 workflow가 시작하기 
 
 각 workflow agent는 workflow-specific planning 전에 아래 순서로 읽는다.
 
-1. `../mate-docs/llms.md`
-2. 현재 repo의 `implementation_plan.md`
-3. `implementation_plan.md`의 `active_track`
-4. `../mate-docs/workboard/{active_track}.md`가 존재하면 해당 파일
-5. 현재 workflow에 필요한 `tasks/*.md`
-6. 실제 `git diff` 또는 `git status`
+1. 사용자 메시지 또는 현재 대화에서 Linear issue key/title을 확인한다.
+2. 브랜치명에 `MAT-123` 같은 key가 있으면 해당 Linear issue를 우선 사용한다.
+3. 사용자가 issue를 지정하지 않았고 브랜치에서도 찾지 못하면 Linear에서 후보를 추론한다.
+   - 먼저 `current-focus` 라벨과 현재 repo label을 함께 본다.
+   - implement workflow는 blocked가 아닌 child issue를 우선한다.
+   - test/review/inspect workflow는 Linear issue를 참고하되 실제 `git diff`, task 문서, 테스트 상태를 독립적으로 확인한다.
+   - 후보가 하나면 사용자에게 확인하고, 후보가 여러 개면 추천 후보와 이유를 제시한다.
+4. 그래도 Linear issue가 없으면 현재 작업 상태의 원천이 없다고 보고하고, 필요하면 issue 생성 또는 지정이 필요하다고 말한다.
+5. `../mate-docs/llms.md`
+6. 현재 repo의 `implementation_plan.md`
+7. 현재 workflow에 필요한 `tasks/*.md`
+8. 실제 `git diff` 또는 `git status`
 
-workboard, task 문서, git diff가 서로 다른 진행 상태를 말하면 먼저 context mismatch로 보고한다.
+Linear issue, task 문서, git diff가 서로 다른 진행 상태를 말하면 먼저 context mismatch로 보고한다.
 
-test workflow는 workboard에서 `Implement Done` 또는 `Implement In Progress`이면서 `Test Pending`인 slice를 우선 후보로 삼는다.
+test workflow는 Linear issue와 실제 구현 diff를 보고 테스트 범위를 스스로 판단한다.
 
-review workflow는 `Implement`와 `Test` 상태를 보고 리뷰 범위를 잡는다.
+review workflow는 Linear issue, 구현 diff, 테스트 diff, 설정 변경을 보고 리뷰 범위를 잡는다.
 
-inspect workflow는 workboard와 task 문서가 같은 track 상태를 말하는지 확인한 뒤 QC를 시작한다.
+inspect workflow는 Linear issue와 task 문서가 같은 track 상태를 말하는지 확인한 뒤 QC를 시작한다.
+
+`current-focus` 라벨, parent/child issue 구조, blocking 관계는 design/orchestrator가 관리한다. implement, test, review, inspect workflow는 이를 읽어 작업 후보를 판단하지만, 사용자 요청 없이 focus를 옮기거나 parent issue를 닫지 않는다.
 
 ## Obsidian 사용
 

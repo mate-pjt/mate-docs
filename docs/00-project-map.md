@@ -16,7 +16,7 @@ Mate의 1차 목표는 시공업체가 자기 회사 조건에 맞는 나라장�
 
 - `mate-backend`: 사용자 API, 도메인 정규화, 추천 API, 저장/조회 로직
 - `mate-pipelines`: Airflow 기반 원본 수집, 원본 저장 요청, 향후 첨부파일/AI 파싱 워크플로우
-- `mate-docs`: 두 repo가 공유하는 도메인/아키텍처/wiki/workboard
+- `mate-docs`: 두 repo가 공유하는 도메인/아키텍처/wiki
 
 ## 큰 데이터 흐름
 
@@ -51,5 +51,5 @@ flowchart TD
 
 - repo별 작업 규칙은 각 repo의 `AGENTS.md`에 둔다.
 - 공유 지식은 이 저장소의 `llms.md`에서 출발한다.
-- 현재 작업 상태는 `workboard`로 관리한다.
+- 현재 작업 상태와 다음 액션은 Linear로 관리한다.
 - 완료된 세부 실행 기록은 wiki에 장기 보존하지 않는다.

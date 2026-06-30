@@ -32,10 +32,12 @@ Airflow 기반 데이터 수집과 워크플로우를 담당한다.
 - 도메인 용어 정리
 - repo 간 역할 합의
 - 중요한 설계 결정 기록
-- 현재 큰 작업 track의 workboard 관리
+- Linear issue를 이해하는 데 필요한 장기 지식 관리
 
 ## 원칙
 
 각 repo의 `AGENTS.md`는 해당 repo에서 일하는 agent의 행동 규칙을 담는다.
 
 공유 도메인 지식은 각 repo에 복사하지 않고 `mate-docs`로 모은다.
+
+현재 작업 상태, 담당, 다음 액션은 `mate-docs`가 아니라 Linear에서 관리한다.
