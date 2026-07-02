@@ -416,6 +416,10 @@ Validation: ./gradlew test passed.
 
 `tasks/implement.md`, `tasks/test.md`, `tasks/review.md`, `tasks/inspect.md`는 각 repo 안에서 workflow 간 맥락을 이어주는 scratch 문서다.
 
+각 task 문서는 최상단에 `Handoff Summary`를 둔다.
+
+다음 workflow는 이전 workflow의 task 문서 전체를 먼저 읽지 않고, `track` metadata와 `Handoff Summary`를 먼저 읽는다. summary가 없거나 실제 git diff와 충돌하거나 판단에 부족할 때만 필요한 detail 섹션을 읽는다.
+
 inspect workflow가 PR 완료 시 task 파일을 자동 초기화하지는 않는다. 이유는 다음과 같다.
 
 - inspect는 최종 QC와 commit/PR 준비를 담당하며, 코드/작업 문서 편집을 하지 않는 것이 역할이 선명하다.

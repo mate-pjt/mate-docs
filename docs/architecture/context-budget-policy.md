@@ -70,6 +70,46 @@ rg "industry" .
 
 단, 새 domain/design track처럼 큰 그림을 처음 잡는 경우에는 관련 문서를 넓게 읽어도 된다. 이때는 어떤 문서를 왜 읽는지 먼저 말한다.
 
+## Workflow task handoff 기준
+
+`tasks/implement.md`, `tasks/test.md`, `tasks/review.md`는 다음 workflow가 매번 전체를 읽는 로그 파일이 아니다.
+
+각 task 문서는 최상단에 짧은 `Handoff Summary`를 유지한다.
+
+권장 형식:
+
+```md
+## Handoff Summary
+
+- Track:
+- Phase:
+- Changed files:
+- Behavior changed:
+- Validation:
+- Known gaps/risks:
+- Next phase:
+```
+
+workflow별 추가 항목:
+
+```text
+implement: Implemented slices, Acceptance criteria result
+test: Test scope, Tests added/changed, Failures/blocked, Remaining gaps
+review: Review scope, Findings summary, Fixes applied, Remaining risks
+```
+
+Downstream workflow는 먼저 이전 task 문서의 `track` metadata와 `Handoff Summary`만 읽는다.
+
+전체 detail 섹션을 읽는 경우는 다음으로 제한한다.
+
+- summary가 없다.
+- summary의 changed files가 실제 `git diff --name-only`와 충돌한다.
+- summary의 validation 또는 remaining gaps가 불충분하다.
+- review/inspect에서 특정 finding이나 실패 테스트의 근거가 필요하다.
+- context mismatch를 진단해야 한다.
+
+이렇게 하면 task 문서는 workflow 간 연결을 유지하면서도, 긴 실행 로그처럼 토큰을 계속 소모하지 않는다.
+
 ## 로그와 테스트 출력
 
 테스트나 서버 로그는 전체 출력이 매우 크다.
