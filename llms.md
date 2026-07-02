@@ -17,6 +17,8 @@
 - [Source Payload 정책](docs/architecture/source-payload-policy.md)
 - [Linear 작업 관리 정책](docs/architecture/linear-work-tracking.md)
 - [LLM Wiki 운영체계](docs/architecture/llm-wiki-operating-system.md)
+- [Context Budget Policy](docs/architecture/context-budget-policy.md)
+- [Agent Eval Checks](docs/architecture/agent-eval-checks.md)
 - [도메인 문서 작성 가이드](docs/architecture/domain-document-writing-guide.md)
 - [Feature Notes](docs/features/README.md)
 - [Study Notes](docs/study/README.md)
@@ -48,6 +50,7 @@ LLM Wiki에는 Linear issue를 이해하는 데 필요한 도메인/아키텍처
 ## 참고한 LLM Wiki 자료
 
 - [LLM Wiki 영상 노트](docs/references/llm-wiki-video-notes.md)
+- [Industry Reference Snapshots](docs/references/industry/README.md)
 
 ## 기록 원칙
 

@@ -6,6 +6,8 @@ Airflow가 수집한 나라장터 원본 JSON을 backend가 안전하게 저장�
 
 이 기능의 목표는 원본 보존, 중복 수집 방지, 부분 실패 추적, 재처리 가능성을 동시에 만족하는 것이다.
 
+확정된 운영 방향에서는 원본 저장과 정규화 실행을 분리한다. Airflow는 먼저 원본 저장 API를 호출하고, 저장된 `sourcePayloadId`를 기준으로 별도 정규화 API를 호출한다.
+
 ## 2. 배경 지식
 
 나라장터 목록 API는 page 단위로 여러 공고 item을 내려준다.
@@ -26,7 +28,8 @@ Airflow가 수집한 나라장터 원본 JSON을 backend가 안전하게 저장�
 flowchart TD
     A["Airflow<br/>나라장터 API 호출"] --> B["Backend Ingest API"]
     B --> C["source payload 저장<br/>RECEIVED"]
-    C --> D["정규화 use case"]
+    C --> P["Airflow<br/>Process API 호출"]
+    P --> D["정규화 use case"]
     D --> E["정상 item<br/>bid_notices upsert"]
     D --> F["실패 item<br/>failure table 저장"]
     E --> G["payload 상태 전환"]
@@ -35,13 +38,15 @@ flowchart TD
 
 ## 5. 구현 흐름
 
-1. Airflow가 `requestKey`, 요청 파라미터, 원본 payload JSON을 backend로 보낸다.
+1. Airflow가 `requestKey`, 요청 파라미터, 원본 payload JSON을 backend ingest API로 보낸다.
 2. backend는 `requestKey`로 중복 여부를 확인한다.
 3. source payload를 `RECEIVED` 상태로 저장한다.
-4. 정규화 로직이 payload item을 순회한다.
-5. 정상 item은 공고 테이블에 upsert한다.
-6. 필수키 누락, 형식 오류 같은 item 오류는 failure table에 저장한다.
-7. 모든 item 성공이면 `PROCESSED`, 일부 item 실패면 `PROCESSED_WITH_ERRORS`, 시스템 오류면 `FAILED`로 전환한다.
+4. backend는 `sourcePayloadId`, `requestKey`, `status`, `duplicate`를 응답한다.
+5. Airflow가 다음 task에서 source payload process API를 호출한다.
+6. 정규화 로직이 payload item을 순회한다.
+7. 정상 item은 공고 테이블에 upsert한다.
+8. 필수키 누락, 형식 오류 같은 item 오류는 failure table에 저장한다.
+9. 모든 item 성공이면 `PROCESSED`, 일부 item 실패면 `PROCESSED_WITH_ERRORS`, 일시적 시스템 오류면 `RETRY_WAIT`, 재시도 한도 초과나 치명 오류면 `FAILED`로 전환한다.
 
 ## 6. 주요 설계 결정
 
@@ -51,6 +56,15 @@ DB 연결 실패, SQL 오류, 코드 오류는 payload 전체 실패로 처리�
 
 원본 JSON은 항상 보존하여 재처리와 디버깅이 가능하게 한다.
 
+원본 저장 API는 정규화를 자동으로 시작하지 않는다. 정규화 실행 주체는 Airflow의 `normalize_*` task다.
+
+이렇게 나누는 이유:
+
+- Airflow UI에서 수집 단계와 정규화 단계를 따로 확인할 수 있다.
+- 면허제한, 참가가능지역 같은 후속 수집 task가 공고 정규화 완료 이후 실행된다.
+- 원본 저장 API는 짧고 확실한 책임만 가진다.
+- 기존 실패 item 기록, processing token, 상태 전이 정책은 유지할 수 있다.
+
 ## 7. 테스트 전략
 
 - 동일 `requestKey` 중복 요청 시 기존 payload를 반환하는지 검증
@@ -58,12 +72,15 @@ DB 연결 실패, SQL 오류, 코드 오류는 payload 전체 실패로 처리�
 - 모든 item 성공 시 `PROCESSED`로 전환되는지 검증
 - 일부 item 실패 시 `PROCESSED_WITH_ERRORS`로 전환되는지 검증
 - DB/SQL 오류 시 transaction rollback과 `FAILED` 전환이 되는지 검증
+- process API를 중복 호출해도 같은 payload가 중복 반영되지 않는지 검증
+- Airflow가 `PROCESSED`, `PROCESSED_WITH_ERRORS`, `FAILED` 응답을 구분해 후속 task 여부를 판단할 수 있는지 검증
 
 ## 8. 운영/장애 고려
 
 - 실패 item을 구조화해서 저장해야 누락 공고를 추적할 수 있다.
 - requestKey는 Airflow 재시도와 중복 수집 방지를 위한 핵심 키다.
 - 원본 JSON을 보존해야 나중에 필드 추가, AI 파싱, 재정규화가 가능하다.
+- source payload process API는 내부 API로 보호되어야 하며, 사용자 공개 API로 노출하지 않는다.
 
 ## 9. 학습 포인트
 

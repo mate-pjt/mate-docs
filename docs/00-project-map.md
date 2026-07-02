@@ -25,7 +25,8 @@ flowchart LR
     A["나라장터 API"] --> B["mate-pipelines<br/>Airflow DAG"]
     B --> C["mate-backend<br/>Source Payload Ingest API"]
     C --> D["raw source payload 저장"]
-    D --> E["backend 정규화"]
+    B --> E["mate-backend<br/>Source Payload Process API"]
+    D --> E
     E --> F["공고/업종/지역/자격조건 테이블"]
     F --> G["추천 API"]
 ```
@@ -35,6 +36,8 @@ flowchart LR
 Mate는 나라장터 원본 데이터를 바로 추천 API에서 사용하지 않는다.
 
 먼저 원본을 보존하고, 그 다음 추천에 필요한 값만 도메인 테이블과 검색 색인으로 정리한다.
+
+원본 저장과 정규화 실행은 분리한다. Airflow는 source payload를 저장한 뒤, 별도 task에서 backend process API를 호출해 정규화 단계를 명시적으로 진행시킨다.
 
 ```mermaid
 flowchart TD
@@ -46,6 +49,23 @@ flowchart TD
 ```
 
 상세한 도메인 설명은 [공고 추천 도메인과 데이터 적재 흐름](domain/bid-notice-recommendation-flow.md)을 본다.
+
+## 현재 구현 순서
+
+현재 1차 MVP는 "추천 가능한 공고"를 만들기 위해 필요한 기준 데이터와 색인을 먼저 채우는 순서로 진행한다.
+
+```text
+MAT-7  업종 마스터 core
+-> MAT-17 업종 공식 API 수집
+-> MAT-21 업종 필터 조회 HTTP API
+-> MAT-16 공고별 면허제한 수집/정규화
+-> MAT-15 참가가능지역 수집/정규화
+-> MAT-13 회사 기준 추천 후보 API
+```
+
+공고 목록/상세 조회는 이미 1차 뼈대가 있지만, 업종/면허 제한, 참가가능지역, 첨부파일, 자격조건 요약이 붙어야 서비스 화면의 정보 밀도가 충분해진다.
+
+따라서 공고 수정, 삭제, 숨김, 복구 같은 운영 기능은 추천에 필요한 데이터 색인이 먼저 안정화된 뒤 별도 작업으로 다룬다.
 
 ## 문서 운영 원칙
 

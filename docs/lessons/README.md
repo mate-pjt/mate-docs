@@ -37,3 +37,4 @@ lessons 문서는 문제 해결 기록이면서 동시에 블로그 초안처럼
 ## 현재 lessons
 
 - [Long Transaction 알림 설계 메모](long-transaction-notification.md)
+- [Use Case 시간 경계 원칙](usecase-time-boundary.md)

@@ -42,13 +42,17 @@ flowchart LR
     N["나라장터 API"] --> A["mate-pipelines<br/>Airflow DAG"]
     A --> B["mate-backend<br/>Source Payload Ingest API"]
     B --> R["bid_notice_source_payloads<br/>원본 JSON"]
-    B --> D["정규화 서비스<br/>jOOQ 기반 저장"]
+    A --> P["mate-backend<br/>Source Payload Process API"]
+    R --> P
+    P --> D["정규화 서비스<br/>jOOQ 기반 저장"]
     D --> M["도메인 테이블<br/>bid_notices, industries, regions"]
     D --> Q["추천/검색 색인"]
     Q --> U["사용자 추천 API"]
 ```
 
 핵심은 Airflow가 나라장터에서 데이터를 가져오고, backend가 그 데이터를 Mate 도메인으로 해석한다는 점이다.
+
+원본 저장과 정규화 실행은 분리한다. Airflow는 원본 저장 API 응답으로 `sourcePayloadId`를 받은 뒤, 다음 task에서 backend 정규화 API를 명시적으로 호출한다. 이렇게 해야 Airflow UI에서 "수집은 됐지만 정규화가 실패한 상태"와 "정규화까지 끝난 상태"를 구분할 수 있다.
 
 ## 1차 DAG 흐름
 
@@ -57,8 +61,9 @@ flowchart TD
     A["daily_nara_bid_sync<br/>나라장터 공고 정기 수집 DAG"] --> B["collect_bid_notice_list<br/>공고 목록 페이지 수집"]
     B --> C["send_source_payload<br/>backend ingest API 호출"]
     C --> D["store_source_payload<br/>원본 JSON 저장"]
-    D --> E["normalize_bid_notices<br/>공고 기본 정보 정규화"]
-    E --> F["upsert_search_indexes<br/>업종/지역/금액/마감일 색인"]
+    D --> E["normalize_bid_notices<br/>backend process API 호출"]
+    E --> N["정규화 서비스<br/>공고 기본 정보 정규화"]
+    N --> F["upsert_search_indexes<br/>업종/지역/금액/마감일 색인"]
 ```
 
 `daily_nara_bid_sync`는 하나의 Airflow DAG다.
@@ -72,10 +77,10 @@ DAG는 "나라장터 공고 데이터를 주기적으로 수집하고, 추천에
 | `collect_bid_notice_list` | 나라장터에서 새 공고 목록을 가져온다 | Airflow |
 | `send_source_payload` | 가져온 원본 응답을 backend에 전달한다 | Airflow |
 | `store_source_payload` | 원본 JSON을 중복 없이 저장한다 | Backend |
-| `normalize_bid_notices` | 원본에서 공고 기본 정보를 뽑아 `bid_notices`에 저장한다 | Backend |
+| `normalize_bid_notices` | Airflow가 backend 정규화 API를 호출하고, backend가 `bid_notices`에 저장한다 | Airflow + Backend |
 | `upsert_search_indexes` | 업종/지역/금액/마감일 등 추천 필터용 데이터를 갱신한다 | Backend |
 
-Airflow task 이름은 기술적인 이름이지만, 실제 의미는 "외부 데이터를 가져와서 backend에 넘기는 단계"다.
+Airflow task 이름은 기술적인 이름이지만, 실제 의미는 "외부 데이터를 가져오고, backend가 처리할 단계를 명시적으로 진행시키는 것"이다.
 
 ## 향후 확장 DAG 흐름
 
@@ -212,7 +217,8 @@ Airflow와 backend의 책임을 섞지 않는 것이 중요하다.
 | 외부 API 호출 | 담당 | 필요 시 보조 |
 | 재시도/백필 | 담당 | 요청 단위 멱등성 제공 |
 | 원본 저장 | 요청 전달 | 실제 저장 |
-| 도메인 정규화 | 하지 않음 | 담당 |
+| 정규화 실행 트리거 | 담당 | process API 제공 |
+| 도메인 정규화 | 직접 하지 않음 | 담당 |
 | 추천 규칙 | 하지 않음 | 담당 |
 | 사용자 API | 하지 않음 | 담당 |
 | DB schema 소유 | 소유하지 않음 | 소유 |
@@ -258,14 +264,53 @@ Airflow가 나라장터 API 응답을 받으면 backend ingest API로 전달한�
 - `MANUAL`: 운영자 수동 재처리
 - `RETRY`: 실패 후 재시도
 
+## Source Payload 정규화 요청 흐름
+
+원본 저장 API는 원본 JSON을 안전하게 보존하고 `sourcePayloadId`를 반환한다.
+
+그 다음 Airflow가 별도 task에서 backend process API를 호출한다.
+
+예상 endpoint:
+
+```http
+POST /internal/v1/nara/source-payloads/{sourcePayloadId}/process
+```
+
+예상 응답:
+
+```json
+{
+  "sourcePayloadId": 123,
+  "processed": true,
+  "status": "PROCESSED_WITH_ERRORS",
+  "succeededItemCount": 99,
+  "failedItemCount": 1
+}
+```
+
+이 API는 사용자용 API가 아니라 Airflow와 운영자가 사용하는 내부 처리 API다.
+
+Spring backend는 이 API 안에서 기존 source payload 처리 정책을 수행한다.
+
+- processing token으로 payload를 선점한다.
+- payload JSON을 operation별 parser로 해석한다.
+- 정상 item은 도메인 테이블에 upsert한다.
+- 오류 item은 failure table에 기록한다.
+- 처리 결과에 따라 payload 상태를 변경한다.
+
+정규화 API는 처음에는 동기 처리로 둔다. page 단위 payload를 처리하고 결과를 바로 반환하면 Airflow가 다음 task 진행 여부를 판단하기 쉽다. 처리량이 커지면 나중에 작업 등록 API와 상태 조회 API로 확장할 수 있다.
+
 ## Source Payload 상태 전이
 
 ```mermaid
 stateDiagram-v2
     [*] --> RECEIVED: 원본 저장 완료
-    RECEIVED --> PROCESSED: 모든 item 정규화 성공
-    RECEIVED --> PROCESSED_WITH_ERRORS: 일부 item 실패, 정상 item 저장
-    RECEIVED --> FAILED: 시스템/DB/코드 오류
+    RECEIVED --> PROCESSING: Airflow가 process API 호출
+    PROCESSING --> PROCESSED: 모든 item 정규화 성공
+    PROCESSING --> PROCESSED_WITH_ERRORS: 일부 item 실패, 정상 item 저장
+    PROCESSING --> RETRY_WAIT: 재시도 가능한 시스템 오류
+    PROCESSING --> FAILED: 재시도 한도 초과 또는 치명 오류
+    RETRY_WAIT --> PROCESSING: 재처리 요청
     PROCESSED_WITH_ERRORS --> PROCESSED: 실패 item 재처리 성공
     FAILED --> RECEIVED: 재처리 요청
 ```
@@ -275,6 +320,8 @@ stateDiagram-v2
 | 상태 | 의미 |
 |---|---|
 | `RECEIVED` | 원본은 저장됐지만 아직 정규화되지 않음 |
+| `PROCESSING` | 정규화 작업이 payload를 선점하고 처리 중 |
+| `RETRY_WAIT` | 일시적 시스템 오류로 다음 재시도를 기다림 |
 | `PROCESSED` | payload 안의 모든 item이 정상 반영됨 |
 | `PROCESSED_WITH_ERRORS` | 일부 item은 실패했지만 정상 item은 반영됨 |
 | `FAILED` | 시스템 오류로 payload 전체 처리가 실패함 |
@@ -372,6 +419,7 @@ Backend ingest API는 같은 요청이 여러 번 와도 안전해야 한다.
 
 - 나라장터 공고 목록 수집 DAG
 - backend ingest API 호출
+- backend process API 호출
 - source payload 원본 저장
 - 공고 기본 정보 정규화
 - source payload 상태 관리

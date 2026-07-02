@@ -87,6 +87,8 @@ feature 문서는 구현자뿐 아니라 기획/운영/동료가 기능의 목�
 
 작업 로그가 아니라 다음번 같은 상황을 막기 위한 운영 메모다.
 
+lesson은 기록으로 끝나면 안 된다. 같은 문제가 반복되거나 한 번이라도 치명적인 위험을 만들 수 있다면 workflow checklist, AGENTS/rules, eval/check로 승격한다.
+
 ### `docs/study`
 
 기술 개념을 프로젝트 맥락과 연결해 정리한다.
@@ -153,6 +155,70 @@ study 문서와 lessons 문서는 Notion Troubleshooting Log처럼 상세해야 
 하나라도 `yes`면 `mate-docs`를 업데이트하거나, 현재 workflow가 파일 편집을 금지하는 경우 최종 응답에 업데이트 후보를 명시한다.
 
 현재 작업 상태만 바뀐 경우에는 LLM Wiki를 수정하지 않고 Linear를 업데이트한다.
+
+## Lesson 승격 체계
+
+`docs/lessons`는 과거 기록 저장소가 아니라 미래 agent를 제어하기 위한 후보 규칙 저장소다.
+
+승격 흐름은 다음과 같다.
+
+```mermaid
+flowchart LR
+    A["실수/교훈 기록"] --> B["반복 가능성 판단"]
+    B --> C["Linear issue에서 사전 차단"]
+    C --> D["workflow 종료 시 검증"]
+    D --> E["반복되면 rule/eval/check로 승격"]
+```
+
+lesson 문서는 가능하면 다음 구조를 따른다.
+
+```md
+## Problem
+무엇이 문제였는가.
+
+## Impact
+다시 발생하면 어떤 피해가 생기는가.
+
+## Root Cause
+왜 발생했는가.
+
+## Detection
+다음번에 agent나 사람이 어떻게 알아차릴 수 있는가.
+
+## Prevention
+다음번에 어떤 규칙, 체크, 테스트로 막을 것인가.
+
+## Escalation
+- Status: lesson | checklist | rule | eval | automated-check
+- Trigger:
+  - 같은 실수 2회 반복
+  - 보안/데이터 손상 가능
+  - cross-repo 계약 위반
+  - 배포/운영 장애 가능
+- Owner Surface:
+  - LLM Wiki
+  - AGENTS.md
+  - workflow
+  - Linear template
+  - eval/check
+```
+
+승격 기준은 다음과 같다.
+
+| 단계 | 기준 | 예시 |
+|---|---|---|
+| lesson 유지 | 한 번 발생했고 영향이 작거나 자동 체크가 애매함 | 특정 디버깅 과정에서 배운 점 |
+| workflow checklist 승격 | agent가 시작/종료 전에 확인하면 막을 수 있음 | validation 누락, Linear/task/git mismatch |
+| AGENTS/rules 승격 | 모든 작업에서 항상 지켜야 하며 위반 시 구조가 깨짐 | 사용자 변경 되돌리지 않기, 승인 없는 commit 금지 |
+| eval/check 승격 | 반복 가능성이 높고 pass/fail 판정 가능함 | forbidden file 수정, 새 dependency 근거 누락 |
+| automated-check 승격 | 사람이 매번 확인하면 피곤하고 파일/명령으로 기계 판정 가능함 | Linear key 없는 branch, validation command 누락 |
+
+바로 승격 후보로 본다:
+
+- long transaction 안에서 external IO 수행
+- 근거 없는 새 dependency 추가
+- issue scope 밖 파일/기능 수정
+- backend/pipelines/docs 간 계약 drift
 
 ## `llms.md` 인덱스 관리
 

@@ -12,6 +12,8 @@
 
 Backend 기능 구현 기준으로 **목록 payload 기반 1차 정규화 파이프라인 구현은 완료**됐다.
 
+주의: 아래 흐름은 당시 구현 완료 기록이다. 2026-07-02 설계 결정으로 장기 운영 방향은 Spring 내부 event 기반 자동 정규화가 아니라, Airflow가 source payload 저장 후 backend process API를 명시적으로 호출하는 방식으로 바뀌었다. 후속 구현은 Linear `MAT-18`을 따른다.
+
 ```text
 Airflow 원본 page payload
 -> backend internal API 수신
@@ -52,8 +54,9 @@ Airflow 원본 page payload
 - source payload는 나라장터 API 응답 page 단위로 저장한다.
 - source payload 저장은 `requestKey` 기준 멱등 처리한다.
 - soft-delete된 `requestKey`가 재수신되어도 운영자 삭제를 자동 복구하지 않고 duplicate success로 처리한다.
-- 원본 저장 성공 후에만 정규화 이벤트를 발행한다.
-- duplicate 수신은 이미 처리 대상이 존재하는 것으로 보고 정규화 이벤트를 다시 발행하지 않는다.
+- 과거 구현은 원본 저장 성공 후 정규화 이벤트를 발행했다.
+- 장기 운영 방향은 Airflow가 backend process API를 명시적으로 호출하는 방식이다.
+- duplicate 수신은 이미 처리 대상이 존재하는 것으로 보고 자동 정규화를 다시 시작하지 않는다.
 - 정규화 처리는 payload page 단위로 claim한 뒤 짧은 transaction 안에서 처리한다.
 - item 데이터 오류는 부분 성공으로 처리하고 실패 item을 DB에 남긴다.
 - 시스템 오류는 payload 전체 실패 또는 재시도 대상으로 처리한다.

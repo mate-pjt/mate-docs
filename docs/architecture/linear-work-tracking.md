@@ -79,6 +79,10 @@ MAT-36 docs: 업종/면허 수집 흐름 문서화
 
 ## Issue 템플릿
 
+모든 issue는 최소한 Goal, Scope, Non-goals, Verification을 가져야 한다.
+
+위험도가 낮은 단일 repo 작업은 기본 템플릿으로 충분하다. DB schema, API 계약, Airflow/backend 연동, 보안/운영 리스크가 있는 작업은 `Allowed Files / Areas`, `Forbidden Files / Areas`, `Contracts`, `Risk Checklist`를 추가한다.
+
 ### 단일 Repo Slice Issue
 
 ```md
@@ -109,8 +113,39 @@ MAT-36 docs: 업종/면허 수집 흐름 문서화
 ## Verification
 - [ ] 어떤 테스트/명령/수동 확인으로 검증할지
 
+## Done When
+- [ ] Scope 완료
+- [ ] Non-goals 침범 없음
+- [ ] Verification 완료 또는 미실행 사유 기록
+- [ ] 필요한 lesson/wiki 업데이트 판단 완료
+
 ## PR Linking
 - PR body: `Fixes MAT-xx`
+```
+
+### 위험 작업 추가 필드
+
+DB schema, API 계약, cross-repo 연동, 운영 정책, 보안에 영향을 주는 issue에는 다음 필드를 추가한다.
+
+```md
+## Allowed Files / Areas
+수정 가능한 파일/영역.
+- 
+
+## Forbidden Files / Areas
+수정하면 안 되는 파일/영역.
+- 
+
+## Contracts
+영향받는 API, DB, event, DAG, cross-repo 계약.
+- 없음 / 있음:
+
+## Risk Checklist
+- [ ] external IO inside transaction 없음
+- [ ] retry/idempotency 영향 없음 또는 설명함
+- [ ] secret/logging 노출 없음
+- [ ] 새 dependency 없음 또는 이유 설명함
+- [ ] cross-repo 변경 필요 없음 또는 관련 issue 링크함
 ```
 
 ### Parent Feature Issue
@@ -269,6 +304,60 @@ implement, test, review, inspect 같은 단계는 issue comment, task 문서, �
 
 Git 작업과 PR 생성은 사용자가 명시적으로 요청한 workflow에서만 수행한다. inspect workflow는 최종 QC를 통과한 뒤 사용자 승인을 받아 commit, push, PR 생성을 수행할 수 있다.
 
+## Workflow Phase 관리
+
+Linear의 `Status`는 큰 흐름만 표현한다.
+
+```text
+Todo        = 아직 실행 전
+In Progress = implement/test가 진행 중이거나 다음 workflow 대기 중
+In Review   = review/inspect/PR 준비 단계
+Done        = 완료된 child issue
+```
+
+implement, test, review, inspect 같은 세부 단계는 Status를 새로 많이 만들기보다 `phase:*` 라벨 또는 짧은 Linear comment로 표현한다.
+
+추천 라벨:
+
+```text
+phase:design
+phase:implement
+phase:test
+phase:review
+phase:inspect
+phase:pr
+```
+
+원칙:
+
+- 한 issue에는 phase label을 하나만 둔다.
+- workflow agent는 시작 전 현재 phase가 자기 workflow와 맞는지 확인한다.
+- workflow agent는 시작 시 Linear 상태와 phase label을 자기 단계로 맞춘다.
+- workflow agent는 완료 시 다음 workflow phase로 넘긴다.
+- 자동으로 parent issue를 Done으로 옮기지 않는다.
+- `current-focus`는 현재 capability와 바로 실행할 child issue에만 붙인다.
+
+예시 흐름:
+
+```text
+Todo + phase:implement
+-> implement 시작: In Progress + phase:implement
+-> implement 완료: In Progress + phase:test
+-> test 완료: In Progress + phase:review
+-> review 완료: In Review + phase:inspect
+-> inspect/QC 통과: In Review + phase:pr
+-> PR merge: Done
+```
+
+이렇게 하면 Linear 목록에서 큰 상태와 다음에 실행할 workflow를 동시에 볼 수 있다.
+
+단, phase label을 관리할 수 없는 상황이면 각 workflow 종료 시 Linear comment에 아래처럼 짧게 남긴다.
+
+```text
+Implement completed. Next workflow: test.
+Validation: ./gradlew test passed.
+```
+
 ## Workflow별 Linear 사용 원칙
 
 ### design workflow
@@ -284,34 +373,61 @@ Git 작업과 PR 생성은 사용자가 명시적으로 요청한 workflow에서
 ### implement workflow
 
 - Linear child issue 하나를 기준으로 작업한다.
+- 시작 전 issue가 blocked가 아니고 구현 대상인지 확인한다.
+- 시작 시 issue를 `In Progress + phase:implement`로 맞춘다.
 - 구현 전략을 먼저 보고하고 사용자 승인을 받는다.
 - slice마다 사용자가 직접 코드를 작성할지, agent가 적용할지 묻는다.
 - 코드 수정과 slice-scoped validation만 수행한다.
 - `tasks/implement.md`에는 구현 결과만 기록한다.
-- Linear에는 "구현 완료, 테스트 대기" 수준의 짧은 상태만 남긴다.
+- 완료 시 issue를 `In Progress + phase:test`로 넘기고, Linear에는 "구현 완료, 테스트 대기" 수준의 짧은 상태만 남긴다.
 
 ### test workflow
 
 - Linear issue와 실제 git diff를 보고 테스트 범위를 독립적으로 판단한다.
+- 시작 전 issue phase가 `phase:test`인지 확인한다. 맞지 않으면 context mismatch 또는 phase update 필요를 보고한다.
+- 시작 시 issue를 `In Progress + phase:test`로 맞춘다.
 - implement agent의 handoff를 정답으로 사용하지 않는다.
 - `tasks/test.md`에는 테스트 매트릭스와 실행 결과만 기록한다.
-- Linear에는 "테스트 완료" 또는 "테스트 공백/blocked"를 짧게 남긴다.
+- 완료 시 issue를 `In Progress + phase:review`로 넘기고, Linear에는 "테스트 완료, 리뷰 대기" 또는 "테스트 blocked"를 짧게 남긴다.
 
 ### review workflow
 
 - Linear issue, 실제 코드 diff, 테스트 diff, 설정 변경을 보고 리뷰 범위를 정한다.
+- 시작 전 issue phase가 `phase:review`인지 확인한다. 맞지 않으면 context mismatch 또는 phase update 필요를 보고한다.
+- 시작 시 issue를 `In Progress + phase:review`로 맞춘다.
 - finding은 `tasks/review.md`에 기록한다.
 - 반복될 가능성이 높은 문제만 LLM Wiki lesson으로 승격한다.
 - 수정이 필요하면 사용자 승인 후 review-driven fix를 적용한다.
+- 완료 시 미해결 P0/P1이 없으면 issue를 `In Review + phase:inspect`로 넘긴다.
 
 ### inspect workflow
 
 - Linear issue 상태, task 문서, git diff, 테스트 상태를 최종 정합성 확인한다.
+- 시작 전 issue phase가 `phase:inspect`인지 확인한다. 맞지 않으면 context mismatch 또는 phase update 필요를 보고한다.
+- 시작 시 issue를 `In Review + phase:inspect`로 맞춘다.
 - 최종 QC를 실행한다.
 - conventional commit 메시지를 제안한다.
 - 사용자 승인 후 commit, push, PR 생성을 수행한다.
 - PR이 생성되면 Linear issue에 PR 링크와 QC 결과를 짧게 남긴다.
+- PR이 준비되면 issue를 `In Review + phase:pr`로 넘긴다.
 - PR 본문은 child issue에 `Fixes MAT-xx`, parent issue에 `Refs MAT-yy`를 사용한다.
+
+## Task 파일 lifecycle
+
+`tasks/implement.md`, `tasks/test.md`, `tasks/review.md`, `tasks/inspect.md`는 각 repo 안에서 workflow 간 맥락을 이어주는 scratch 문서다.
+
+inspect workflow가 PR 완료 시 task 파일을 자동 초기화하지는 않는다. 이유는 다음과 같다.
+
+- inspect는 최종 QC와 commit/PR 준비를 담당하며, 코드/작업 문서 편집을 하지 않는 것이 역할이 선명하다.
+- PR 직전에 task 파일을 초기화하면 검증 근거가 사라지거나, 기능 변경과 cleanup 변경이 섞인다.
+- PR merge 이후 자동 cleanup을 커밋하면 기능과 무관한 noise commit이 생긴다.
+
+대신 다음 원칙을 따른다.
+
+- 새 track을 시작할 때 각 workflow는 자기 task 파일만 lifecycle preflight로 정리한다.
+- `active_track`과 자기 `tasks/*.md`의 `track`이 다르고, 이전 track이 닫힌 상태라면 그 workflow가 자기 문서만 새 track 기준으로 교체한다.
+- 다른 workflow의 task 파일은 대신 정리하지 않는다.
+- 전체 task 파일 초기화가 필요하면 별도 harness/docs cleanup 작업으로 수행한다.
 
 ## Agent 시작 규칙
 
@@ -328,6 +444,12 @@ Git 작업과 PR 생성은 사용자가 명시적으로 요청한 workflow에서
 5. `../mate-docs/llms.md`에서 해당 작업에 필요한 도메인/아키텍처 문서를 찾는다.
 6. 현재 repo의 `implementation_plan.md`와 `tasks/*.md`가 Linear issue와 같은 작업을 가리키는지 확인한다.
 7. 실제 `git status`, `git diff`, PR 상태와 Linear 상태가 충돌하면 먼저 context mismatch로 보고한다.
+
+Context budget:
+
+- Linear는 상태판으로 사용한다. full issue fetch는 새 track 시작이나 정보 부족 시에만 한다.
+- `implementation_plan.md`가 현재 Linear issue와 같은 `active_track`을 가리키면 Linear description을 다시 읽지 않는다.
+- 세부 기준은 [Context Budget Policy](context-budget-policy.md)를 따른다.
 
 중요한 제한:
 

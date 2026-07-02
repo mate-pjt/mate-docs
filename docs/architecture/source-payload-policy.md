@@ -11,11 +11,15 @@
 - `bid_notice_source_payloads` 1행
 - `payload_json`에 원본 전체 보존
 
-이후 backend가 원본을 파싱해 `bid_notices` 등 도메인 테이블로 정규화한다.
+이후 Airflow가 backend의 source payload process API를 명시적으로 호출하고, backend가 원본을 파싱해 `bid_notices` 등 도메인 테이블로 정규화한다.
+
+원본 저장 API는 원본을 안전하게 보존하고 식별자를 반환하는 책임만 가진다. 정규화 실행은 별도 내부 API 호출로 분리한다.
 
 ## 상태
 
 - `RECEIVED`: 원본 저장 완료
+- `PROCESSING`: 정규화 처리 중
+- `RETRY_WAIT`: 일시적 시스템 오류로 재시도 대기
 - `PROCESSED`: 모든 item 정상 반영
 - `PROCESSED_WITH_ERRORS`: 일부 item은 반영 실패했지만 정상 item은 반영
 - `FAILED`: 시스템/DB/코드 오류 등으로 payload 처리 전체 실패

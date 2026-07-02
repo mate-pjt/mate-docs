@@ -355,6 +355,17 @@ Mate는 다음 두 값을 분리한다.
 Mate 업종 대분류 + 업종명 검색
 ```
 
+사용자는 대분류를 먼저 고른 뒤 그 안에서 검색할 수도 있고, 대분류를 고르지 않고 전체 업종에서 바로 검색할 수도 있어야 한다.
+
+```text
+대분류 선택 안 함 + 검색어 없음 -> active 업종 전체를 기본 limit로 조회
+대분류 선택함     + 검색어 없음 -> 해당 대분류의 active 업종 조회
+대분류 선택 안 함 + 검색어 있음 -> 전체 active 업종에서 업종명 검색
+대분류 선택함     + 검색어 있음 -> 해당 대분류 안에서 업종명 검색
+```
+
+대분류별 count는 노출 기준 count로 본다. 한 업종이 여러 대분류에 매핑되어 있으면 각 대분류 count에 각각 포함된다.
+
 중분류/소분류는 실제 사용자 검색 데이터와 운영 피드백이 쌓인 뒤 확장한다.
 
 공사/용역/물품 여부는 업종이 판단하지 않는다.
@@ -410,7 +421,42 @@ Mate의 업종 대분류는 나라장터 공식 업종분류명을 그대로 옮
 
 이 대분류는 법적 분류가 아니라 UX 분류다. 따라서 자동 키워드 매핑만으로 완성하지 않는다. 실제 서비스 적용 전에는 자주 쓰는 업종, 공고에 자주 등장하는 업종, 시공업체 인터뷰에서 자주 언급되는 업종을 기준으로 수동 보정이 필요하다.
 
-### 7.9 디마툴즈와의 비교에서 얻은 기준
+### 7.9 업종과 대분류 매핑 정책
+
+Mate 대분류는 사용자 화면용 분류다. 법령상 업종 분류가 아니라 "사용자가 업종을 찾기 쉽게 돕는 탐색 바구니"에 가깝다.
+
+따라서 `industries` row에 `mate_category_code`를 단일 컬럼으로 박아두는 대신, 업종과 Mate 대분류 사이에는 매핑 테이블을 둔다.
+
+```text
+industries
+industry_categories
+industry_category_mappings
+```
+
+이렇게 하는 이유는 단순하다.
+
+업종 분류는 나중에 바뀔 가능성이 높다. 예를 들어 `조경공사업`은 사용자가 `종합건설`에서도 찾고, `산림/조경/문화재`에서도 찾을 수 있다. 아직 실제 사용자 검색 로그와 운영 피드백이 없기 때문에 처음부터 한 업종을 영구적으로 한 대분류에 고정하는 것은 위험하다.
+
+다만 1차 MVP에서 다중 매핑을 적극 사용하지는 않는다.
+
+1차 정책은 다음과 같다.
+
+```text
+1차 seed에서는 업종당 하나의 category mapping만 넣는다.
+DB 구조는 다중 매핑을 허용한다.
+primary/secondary 개념은 만들지 않는다.
+필터에서 한 업종이 여러 대분류에 매핑되어 있으면 두 대분류 모두에서 노출된다.
+업종명 검색은 대분류와 무관하게 전체 업종을 대상으로 한다.
+카테고리별 count는 노출 기준 count로 본다.
+```
+
+`primary`와 `secondary`를 지금 나누지 않는 이유는 대표 대분류를 정하는 일이 생각보다 어렵기 때문이다.
+
+예를 들어 `조경공사업`의 대표 대분류를 `종합건설`로 볼지 `산림/조경/문화재`로 볼지는 DB 설계만으로 정할 수 없다. 실제 시공업체가 어떤 이름으로 찾는지, 공고에 얼마나 자주 등장하는지, 화면에서 어떤 흐름이 자연스러운지 확인해야 한다.
+
+따라서 지금은 대표값 정책을 만들지 않는다. 나중에 대표 대분류가 필요해지면 그때 `industry_category_mappings.is_primary` 또는 `industries.primary_category_id` 같은 방식으로 확장한다.
+
+### 7.10 디마툴즈와의 비교에서 얻은 기준
 
 디마툴즈도 `업무구분`과 `면허/업종`을 별도 필터로 둔다.
 
@@ -439,6 +485,19 @@ Mate 대분류: 사용자가 업종을 찾기 위한 화면용 분류다.
 ```
 
 따라서 `건축공사업/실내건축공사업` 같은 조합형 값은 1차 필터 옵션으로 그대로 만들지 않는다. 필터에서는 `건축공사업`, `실내건축공사업`을 각각 선택할 수 있게 하고, 해당 공고의 상세에서는 두 업종이 어떤 관계로 요구되는지 보여준다.
+
+### 7.11 참고 스냅샷
+
+업종 마스터와 Mate 대분류 v2를 정할 때 사용한 분석 자료는 [Industry Reference Snapshots](../references/industry/README.md)에 보관한다.
+
+| 파일 | 의미 |
+|---|---|
+| [nara_industry_master_2026-07-02_sample.xlsx](../references/industry/nara_industry_master_2026-07-02_sample.xlsx) | 나라장터 업종 및 근거법규 API에서 수집한 활성 업종 마스터 샘플 |
+| [mate_industry_category_proposal_v2.xlsx](../references/industry/mate_industry_category_proposal_v2.xlsx) | Mate 업종 대분류 v2 제안, 카테고리별 포함 요약, 샘플 매핑 |
+
+이 엑셀은 운영 DB의 정답 데이터가 아니라 설계 당시 판단 근거다.
+
+구현 기준은 이 문서와 Linear issue를 우선한다. 엑셀은 필드 확인, seed data 설계, 대분류 매핑 검증을 위한 참고 자료로 사용한다.
 
 ## 8. 공식 데이터 출처 또는 외부 시스템
 
@@ -544,6 +603,9 @@ Airflow가 직접 도메인 테이블을 수정하지 않는 이유는 간단하
 - 업종 마스터는 나라장터 업종 코드 기준으로 관리한다.
 - 나라장터 업종분류는 원천 분류로 저장한다.
 - Mate 업종 대분류는 화면 UX용 분류로 별도 관리한다.
+- 업종과 Mate 대분류는 `industry_category_mappings`로 연결한다.
+- 1차 seed에서는 업종당 하나의 대분류 매핑만 넣는다.
+- 매핑 테이블은 다중 매핑을 허용하지만, 1차에서는 primary/secondary 개념을 두지 않는다.
 - 1차 업종 필터는 `대분류 + 검색`으로 제공한다.
 - 1차에서는 중분류와 소분류를 만들지 않는다.
 - 공사/용역/물품 여부는 업종이 아니라 공고 유형 필터에서 판단한다.
@@ -580,7 +642,6 @@ code
 name
 classification_code
 classification_name
-mate_category_code
 base_law_name
 base_law_article
 base_law_url
@@ -606,6 +667,21 @@ is_active
 created_at
 updated_at
 ```
+
+업종과 Mate 대분류는 매핑 테이블로 연결한다.
+
+```text
+industry_category_mappings
+id
+industry_id
+category_id
+created_at
+updated_at
+```
+
+1차 구현에서는 `is_primary`를 두지 않는다. 1차 seed data도 업종당 하나의 category mapping만 넣는다.
+
+하지만 schema는 같은 업종이 여러 category에 매핑될 수 있도록 열어둔다. 나중에 한 업종을 여러 대분류에 노출해야 한다는 요구가 검증되면 mapping row를 추가하면 된다.
 
 1차 Mate 업종 대분류는 다음 v2 기준으로 시작한다.
 
@@ -634,8 +710,9 @@ IT/소프트웨어
 | 업종 매칭은 코드 기준이다 | `code`에 unique constraint를 둔다 |
 | 같은 코드는 같은 업종이다 | upsert 기준은 `code`다 |
 | 이름은 표시값이다 | `name` 변경 가능성을 고려한다 |
-| 나라장터 분류와 Mate 대분류는 다르다 | `classification_code/name`과 `mate_category_code`를 분리한다 |
+| 나라장터 분류와 Mate 대분류는 다르다 | `classification_code/name`은 원천 보존, `industry_category_mappings`는 화면 분류 연결에 사용한다 |
 | 업종 필터 1차는 대분류와 검색이다 | category 목록 API와 keyword 검색 API를 분리한다 |
+| primary/secondary는 아직 정하지 않는다 | 대표 대분류 정책은 사용자 데이터가 쌓인 뒤 검토한다 |
 | 조합형 면허 조건은 업종 마스터가 아니다 | 공고 상세의 자격조건 요약에서 별도로 표현한다 |
 | 비활성 업종도 추적해야 한다 | 삭제보다 `is_active`, `deleted_at` 정책을 분리한다 |
 | 원천 시간과 저장 시간은 다르다 | `registered_at`/`changed_at`과 `created_at`/`updated_at`을 구분한다 |
