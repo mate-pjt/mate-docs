@@ -2,6 +2,14 @@
 
 > 이 문서는 Mate에서 나라장터 데이터를 어떻게 수집하고, backend로 넘기고, 추천 가능한 데이터로 적재하는지 설명한다. Airflow 자체 학습은 `docs/study`에 두고, 여기서는 우리 서비스의 실제 운영 흐름을 다룬다.
 
+## Agent Quick Route
+
+- 전체 데이터 흐름만 확인할 때: `전체 큰 그림`만 읽는다.
+- Airflow와 Spring backend 책임을 구분할 때: `기본 역할`, `Airflow와 backend의 경계`만 읽는다.
+- Source Payload ingest/process 흐름을 확인할 때: `Source Payload 요청 흐름`, `Source Payload 정규화 요청 흐름`만 읽는다.
+- 면허/업종/참가가능지역 보강 API 작업을 할 때: `보강 API 수집 메모`와 해당 `collect_*` 섹션만 읽는다.
+- Airflow 학습 설명이 필요할 때: 이 문서가 아니라 `docs/study`를 확인한다.
+
 ## 기본 역할
 
 Airflow는 나라장터 데이터 수집 작업을 일정에 따라 실행하고, 각 단계의 성공/실패/재시도 상태를 관리한다.
@@ -81,6 +89,28 @@ DAG는 "나라장터 공고 데이터를 주기적으로 수집하고, 추천에
 | `upsert_search_indexes` | 업종/지역/금액/마감일 등 추천 필터용 데이터를 갱신한다 | Backend |
 
 Airflow task 이름은 기술적인 이름이지만, 실제 의미는 "외부 데이터를 가져오고, backend가 처리할 단계를 명시적으로 진행시키는 것"이다.
+
+## 보강 API 수집 메모
+
+면허제한, 참가가능지역, 기초금액은 공고별 단건 호출만 전제로 설계하지 않는다.
+
+나라장터 입찰공고정보서비스 문서상 이들 operation은 `bidNtceNo` 기반 단건 조회뿐 아니라 `inqryBgnDt`, `inqryEndDt`, `pageNo`, `numOfRows` 기반 기간 조회 흐름도 가진다. 따라서 대량 수집은 공고번호를 하나씩 넣는 방식이 아니라 기간 window 단위 pagination으로 검토한다.
+
+향후 이 영역을 설계할 때의 기본 방향은 다음과 같다.
+
+```text
+Airflow
+-> 기간 window 기준으로 면허제한/참가가능지역/기초금액 원본 API 호출
+-> 응답 원문 JSON을 backend source payload API로 전달
+
+Backend
+-> 원본 payload 저장
+-> bidNtceNo + bidNtceOrd 기준으로 bid_notices와 매핑
+-> 면허/지역/금액 도메인 테이블로 정규화
+-> 일부 item 매핑 실패는 별도 실패 기록 또는 부분 성공 상태로 관리
+```
+
+이 메모는 최종 설계가 아니다. 면허제한, 참가가능지역, 기초금액 작업을 시작할 때 별도 design workflow에서 source payload 테이블 공유 여부, 부분 실패 정책, 재처리 정책, Airflow task 순서를 다시 확정한다.
 
 ## 향후 확장 DAG 흐름
 

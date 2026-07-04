@@ -1,5 +1,13 @@
 # Linear 작업 관리 정책
 
+## Agent Quick Route
+
+- 새 issue/project 구조를 설계할 때: `Linear Issue 기본 단위`, `Parent/Child Issue 원칙`, `Issue 템플릿`만 읽는다.
+- 작업 시작 issue를 찾을 때: `Agent 시작 규칙`과 `Workflow Phase 관리`만 읽는다.
+- phase/status 전환이 필요할 때: `권장 상태 흐름`, `Workflow Phase 관리`만 읽는다.
+- PR 연결 규칙이 필요할 때: `Branch와 PR Linking`만 읽는다.
+- 토큰을 아껴야 할 때: 전체 문서를 다시 읽지 말고 이 Quick Route로 필요한 섹션만 연다.
+
 ## 목적
 
 Mate의 현재 작업 상태는 Linear에서 관리한다.
