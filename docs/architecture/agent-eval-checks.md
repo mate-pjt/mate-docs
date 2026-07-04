@@ -16,7 +16,7 @@ Mate workflow가 같은 실수를 반복하지 않도록, 작업 시작과 종�
 - [ ] Linear issue의 Goal, Scope, Non-goals, Validation이 비어 있지 않다.
 - [ ] 현재 workflow가 다룰 repo label과 issue가 맞다.
 - [ ] blocked issue가 아닌지 확인했다.
-- [ ] `implementation_plan.md`, `tasks/*.md`, git status가 같은 track을 가리킨다.
+- [ ] `implementation_plan.md`, Linear issue, branch, git status가 같은 track을 가리킨다.
 - [ ] 관련 LLM Wiki 문서를 읽었다.
 - [ ] allowed/forbidden 영역이 명시됐거나, agent가 추정해서 사용자에게 보고했다.
 
@@ -38,8 +38,8 @@ Mate workflow가 같은 실수를 반복하지 않도록, 작업 시작과 종�
 
 | Metric | Meaning | How to Check |
 |---|---|---|
-| `linear_issue_matched` | 작업이 Linear issue 하나와 연결되어 있는가 | issue key, branch, task track 확인 |
-| `validation_command_present` | issue/task에 검증 방법이 있는가 | Linear issue와 task 문서 확인 |
+| `linear_issue_matched` | 작업이 Linear issue 하나와 연결되어 있는가 | issue key, branch, implementation_plan 확인 |
+| `validation_command_present` | issue 또는 implementation plan에 검증 방법이 있는가 | Linear issue와 implementation_plan 확인 |
 | `test_pass` | 필요한 검증이 통과했는가 | command 결과 |
 | `scope_violation` | scope 밖 파일/기능 수정이 있었는가 | git diff + issue scope |
 | `forbidden_file_touched` | 금지 영역을 수정했는가 | git diff |
@@ -55,7 +55,7 @@ Mate workflow가 같은 실수를 반복하지 않도록, 작업 시작과 종�
 - `forbidden_file_touched`
 - `dependency_added_without_reason`
 - branch/PR title에 Linear key 포함 여부
-- `tasks/*.md` track 일치 여부
+- branch/implementation_plan/Linear issue track 일치 여부
 
 자동화 어려움:
 

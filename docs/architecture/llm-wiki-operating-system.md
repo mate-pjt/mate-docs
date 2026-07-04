@@ -138,7 +138,7 @@ study 문서와 lessons 문서는 Notion Troubleshooting Log처럼 상세해야 
 - 오늘 어떤 명령을 실행했는지
 - 일회성 테스트 실패
 - Git diff로 충분히 알 수 있는 변경 목록
-- task 파일에 이미 있는 세부 구현 checklist
+- 특정 workflow 안에서만 의미 있는 세부 구현 checklist
 
 ## Agent 업데이트 규칙
 
@@ -208,7 +208,7 @@ lesson 문서는 가능하면 다음 구조를 따른다.
 | 단계 | 기준 | 예시 |
 |---|---|---|
 | lesson 유지 | 한 번 발생했고 영향이 작거나 자동 체크가 애매함 | 특정 디버깅 과정에서 배운 점 |
-| workflow checklist 승격 | agent가 시작/종료 전에 확인하면 막을 수 있음 | validation 누락, Linear/task/git mismatch |
+| workflow checklist 승격 | agent가 시작/종료 전에 확인하면 막을 수 있음 | validation 누락, Linear/plan/git mismatch |
 | AGENTS/rules 승격 | 모든 작업에서 항상 지켜야 하며 위반 시 구조가 깨짐 | 사용자 변경 되돌리지 않기, 승인 없는 commit 금지 |
 | eval/check 승격 | 반복 가능성이 높고 pass/fail 판정 가능함 | forbidden file 수정, 새 dependency 근거 누락 |
 | automated-check 승격 | 사람이 매번 확인하면 피곤하고 파일/명령으로 기계 판정 가능함 | Linear key 없는 branch, validation command 누락 |
@@ -237,15 +237,15 @@ lesson 문서는 가능하면 다음 구조를 따른다.
 
 - 임시 메모
 - 아직 정제되지 않은 초안
-- 특정 task 안에서만 의미 있는 내부 기록
+- 특정 workflow 실행 안에서만 의미 있는 내부 기록
 
 `현재 작업 상태`는 Linear가 관리한다.
 
 - 새 track이 승인되면 design workflow는 Linear issue/project 생성 또는 갱신을 제안한다.
 - `llms.md`에는 현재 작업판을 두지 않는다.
 - 완료된 track의 진행 상태는 Linear/GitHub/commit history에서 확인한다.
-- implement, test, review workflow는 Linear issue와 현재 repo의 `tasks/*.md`를 기준으로 이어받는다.
-- inspect workflow는 Linear 상태, task 문서, git diff가 서로 충돌하지 않는지 확인한다.
+- implement, test, review workflow는 Linear issue, `implementation_plan.md`, git diff, 실제 코드를 기준으로 이어받는다.
+- inspect workflow는 Linear 상태, implementation plan, git diff, validation 결과가 서로 충돌하지 않는지 확인한다.
 
 ## 독자 수준
 
@@ -271,21 +271,20 @@ lesson 문서는 가능하면 다음 구조를 따른다.
 3. 사용자가 issue를 지정하지 않았고 브랜치에서도 찾지 못하면 Linear에서 후보를 추론한다.
    - 먼저 `current-focus` 라벨과 현재 repo label을 함께 본다.
    - implement workflow는 blocked가 아닌 child issue를 우선한다.
-   - test/review/inspect workflow는 Linear issue를 참고하되 실제 `git diff`, task 문서, 테스트 상태를 독립적으로 확인한다.
+   - test/review/inspect workflow는 Linear issue를 참고하되 실제 `git diff`, 코드, 테스트 상태를 독립적으로 확인한다.
    - 후보가 하나면 사용자에게 확인하고, 후보가 여러 개면 추천 후보와 이유를 제시한다.
 4. 그래도 Linear issue가 없으면 현재 작업 상태의 원천이 없다고 보고하고, 필요하면 issue 생성 또는 지정이 필요하다고 말한다.
 5. `../mate-docs/llms.md`
 6. 현재 repo의 `implementation_plan.md`
-7. 현재 workflow에 필요한 `tasks/*.md`
-8. 실제 `git diff` 또는 `git status`
+7. 실제 `git diff` 또는 `git status`
 
-Linear issue, task 문서, git diff가 서로 다른 진행 상태를 말하면 먼저 context mismatch로 보고한다.
+Linear issue, implementation plan, git diff가 서로 다른 진행 상태를 말하면 먼저 context mismatch로 보고한다.
 
 test workflow는 Linear issue와 실제 구현 diff를 보고 테스트 범위를 스스로 판단한다.
 
 review workflow는 Linear issue, 구현 diff, 테스트 diff, 설정 변경을 보고 리뷰 범위를 잡는다.
 
-inspect workflow는 Linear issue와 task 문서가 같은 track 상태를 말하는지 확인한 뒤 QC를 시작한다.
+inspect workflow는 Linear issue, implementation plan, git diff, validation 결과가 같은 track 상태를 말하는지 확인한 뒤 QC를 시작한다.
 
 `current-focus` 라벨, parent/child issue 구조, blocking 관계는 design/orchestrator가 관리한다. implement, test, review, inspect workflow는 이를 읽어 작업 후보를 판단하지만, 사용자 요청 없이 focus를 옮기거나 parent issue를 닫지 않는다.
 

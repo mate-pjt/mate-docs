@@ -1,6 +1,6 @@
 # Context Budget Policy
 
-Mate는 Linear, LLM Wiki, workflow task 파일, git diff를 함께 사용한다. 이 구조는 강하지만, 아무 기준 없이 모두 읽으면 한 작업을 시작할 때마다 토큰을 크게 소모한다.
+Mate는 Linear, LLM Wiki, `implementation_plan.md`, git diff를 함께 사용한다. 이 구조는 강하지만, 아무 기준 없이 모두 읽으면 한 작업을 시작할 때마다 토큰을 크게 소모한다.
 
 이 문서는 agent가 필요한 맥락은 놓치지 않으면서도, 반복 조회와 과도한 문서 로딩을 줄이기 위한 운영 기준이다.
 
@@ -9,12 +9,11 @@ Mate는 Linear, LLM Wiki, workflow task 파일, git diff를 함께 사용한다.
 ```text
 Linear = 현재 상태판
 implementation_plan.md = 현재 track의 구현 명세
-tasks/*.md = workflow별 scratch/checklist
 LLM Wiki = 장기 도메인/아키텍처 기억
 git diff = 실제 변경 사실
 ```
 
-agent는 이 네 가지를 같은 목적으로 반복해서 읽지 않는다.
+agent는 이 정보들을 같은 목적으로 반복해서 읽지 않는다.
 
 예를 들어 `implementation_plan.md`가 이미 현재 Linear issue와 같은 `active_track`을 가리키면, Linear issue의 긴 description을 다시 읽지 않는다.
 
@@ -26,7 +25,7 @@ Linear는 작업 상태를 확인하고 phase/status를 바꾸는 도구다.
 
 - issue id, status, labels, parent/child, blocked 여부 확인
 - 새 track 시작 시 issue description 1회 확인
-- 완료/전환 시 status와 phase label 업데이트
+- 완료/전환 시 Linear status 또는 짧은 comment 업데이트
 - 필요한 경우 짧은 상태 comment 작성
 
 피해야 하는 것:
@@ -70,45 +69,19 @@ rg "industry" .
 
 단, 새 domain/design track처럼 큰 그림을 처음 잡는 경우에는 관련 문서를 넓게 읽어도 된다. 이때는 어떤 문서를 왜 읽는지 먼저 말한다.
 
-## Workflow task handoff 기준
+## Workflow handoff 기준
 
-`tasks/implement.md`, `tasks/test.md`, `tasks/review.md`는 다음 workflow가 매번 전체를 읽는 로그 파일이 아니다.
+workflow 간 handoff는 다음 근거로 판단한다.
 
-각 task 문서는 최상단에 짧은 `Handoff Summary`를 유지한다.
+- Linear issue 상태와 짧은 comment
+- `implementation_plan.md`
+- `git status --short`
+- `git diff --stat`
+- `git diff --name-only`
+- 실제 변경 코드와 테스트
+- 필요한 경우 PR description
 
-권장 형식:
-
-```md
-## Handoff Summary
-
-- Track:
-- Phase:
-- Changed files:
-- Behavior changed:
-- Validation:
-- Known gaps/risks:
-- Next phase:
-```
-
-workflow별 추가 항목:
-
-```text
-implement: Implemented slices, Acceptance criteria result
-test: Test scope, Tests added/changed, Failures/blocked, Remaining gaps
-review: Review scope, Findings summary, Fixes applied, Remaining risks
-```
-
-Downstream workflow는 먼저 이전 task 문서의 `track` metadata와 `Handoff Summary`만 읽는다.
-
-전체 detail 섹션을 읽는 경우는 다음으로 제한한다.
-
-- summary가 없다.
-- summary의 changed files가 실제 `git diff --name-only`와 충돌한다.
-- summary의 validation 또는 remaining gaps가 불충분하다.
-- review/inspect에서 특정 finding이나 실패 테스트의 근거가 필요하다.
-- context mismatch를 진단해야 한다.
-
-이렇게 하면 task 문서는 workflow 간 연결을 유지하면서도, 긴 실행 로그처럼 토큰을 계속 소모하지 않는다.
+이전 agent의 설명은 참고 자료일 뿐이다. test/review/inspect는 실제 코드와 diff를 기준으로 독립적으로 판단한다.
 
 ## 로그와 테스트 출력
 
@@ -159,7 +132,7 @@ Linear issue를 만들거나 갱신할 때도 긴 대화 기록을 복사하지 
 
 ### test
 
-Linear 본문보다 실제 구현 diff, task state, test 대상 파일을 우선 본다.
+Linear 본문보다 실제 구현 diff, 테스트 대상 파일, validation 결과를 우선 본다.
 
 ### review
 
