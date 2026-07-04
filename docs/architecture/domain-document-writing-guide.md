@@ -248,7 +248,7 @@ flowchart TD
 현재 기준의 컬럼 후보, API 필드 매핑, 구현 시 주의사항
 
 별도 구현 계획:
-Linear issue, implementation_plan.md, tasks/*.md
+Linear issue, implementation_plan.md, git diff
 ```
 
 도메인 문서에 넣어도 되는 구현 참고:

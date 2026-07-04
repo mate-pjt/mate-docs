@@ -19,7 +19,6 @@
 - [LLM Wiki 운영체계](docs/architecture/llm-wiki-operating-system.md)
 - [Context Budget Policy](docs/architecture/context-budget-policy.md)
 - [Workflow Preflight Policy](docs/architecture/workflow-preflight-policy.md)
-- [Issue Context Pack](docs/architecture/issue-context-pack.md)
 - [Test Workflow Matrix Guide](docs/architecture/test-workflow-matrix-guide.md)
 - [Agent Eval Checks](docs/architecture/agent-eval-checks.md)
 - [도메인 문서 작성 가이드](docs/architecture/domain-document-writing-guide.md)
@@ -58,7 +57,7 @@ LLM Wiki에는 Linear issue를 이해하는 데 필요한 도메인/아키텍처
 ## 기록 원칙
 
 - 실행 로그는 남기지 않는다.
-- Git commit, PR, task 파일로 충분한 내용은 wiki에 중복 기록하지 않는다.
+- Git commit, PR, final response로 충분한 내용은 wiki에 중복 기록하지 않는다.
 - 반복해서 참조할 도메인 지식, 설계 이유, 운영 정책은 wiki에 남긴다.
 - 현재 큰 작업의 slice별 진행 상태는 Linear에 남긴다.
 - 작업 중 같은 혼동, 장애, 설계 논점이 반복될 가능성이 있으면 `docs/lessons` 또는 `docs/decisions`로 승격한다.
