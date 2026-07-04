@@ -4,22 +4,44 @@ Mate는 Linear, LLM Wiki, `implementation_plan.md`, git diff를 함께 사용한
 
 이 문서는 agent가 필요한 맥락은 놓치지 않으면서도, 반복 조회와 과도한 문서 로딩을 줄이기 위한 운영 기준이다.
 
+> Read the smallest source that can answer the current decision. Prefer metadata, status, diff stat, targeted sections, and actual code before opening full documents.
+
 ## 기본 원칙
 
 ```text
 Linear = 현재 상태판
-implementation_plan.md = 현재 track의 구현 명세
+implementation_plan.md = 현재 track의 구현 합의
 LLM Wiki = 장기 도메인/아키텍처 기억
 git diff = 실제 변경 사실
+final response / PR description = 단계 간 인계 요약
 ```
 
 agent는 이 정보들을 같은 목적으로 반복해서 읽지 않는다.
 
-예를 들어 `implementation_plan.md`가 이미 현재 Linear issue와 같은 `active_track`을 가리키면, Linear issue의 긴 description을 다시 읽지 않는다.
+예를 들어 `implementation_plan.md`가 이미 현재 Linear issue와 같은 track을 가리키면, Linear issue의 긴 description을 다시 읽지 않는다.
+
+## Evidence Ladder
+
+agent는 기본적으로 아래 순서로만 맥락을 펼친다.
+
+```text
+사용자 요청
+-> 현재 branch / Linear key
+-> Linear current-focus/status/labels
+-> implementation_plan.md metadata
+-> git status --short
+-> git diff --stat
+-> git diff --name-only
+-> targeted diff
+-> full file
+-> full document
+```
+
+위 단계에서 현재 판단을 할 수 있으면 다음 단계로 넘어가지 않는다.
 
 ## Linear 사용 기준
 
-Linear는 작업 상태를 확인하고 phase/status를 바꾸는 도구다.
+Linear는 작업 상태를 확인하고 필요한 전환을 남기는 도구다.
 
 해야 하는 것:
 
@@ -69,7 +91,7 @@ rg "industry" .
 
 단, 새 domain/design track처럼 큰 그림을 처음 잡는 경우에는 관련 문서를 넓게 읽어도 된다. 이때는 어떤 문서를 왜 읽는지 먼저 말한다.
 
-## Workflow handoff 기준
+## Workflow Handoff 기준
 
 workflow 간 handoff는 다음 근거로 판단한다.
 
@@ -140,7 +162,7 @@ Linear focus는 범위 확인용이다. 실제 리뷰 범위는 git diff와 변�
 
 ### inspect
 
-full context를 다시 읽지 않는다. QC는 `git status`, `diff --stat`, 필요한 validation command, Linear status/label 정합성 중심으로 본다.
+full context를 다시 읽지 않는다. QC는 `git status`, `diff --stat`, 필요한 validation command, Linear 상태 정합성 중심으로 본다.
 
 ## 예외
 

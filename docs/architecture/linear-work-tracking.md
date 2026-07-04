@@ -1,5 +1,13 @@
 # Linear 작업 관리 정책
 
+## Agent Quick Route
+
+- 새 issue/project 구조를 설계할 때: `Linear Issue 기본 단위`, `Parent/Child Issue 원칙`, `Issue 템플릿`만 읽는다.
+- 작업 시작 issue를 찾을 때: `Agent 시작 규칙`과 `Workflow Phase 관리`만 읽는다.
+- phase/status 전환이 필요할 때: `권장 상태 흐름`, `Workflow Phase 관리`만 읽는다.
+- PR 연결 규칙이 필요할 때: `Branch와 PR Linking`만 읽는다.
+- 토큰을 아껴야 할 때: 전체 문서를 다시 읽지 말고 이 Quick Route로 필요한 섹션만 연다.
+
 ## 목적
 
 Mate의 현재 작업 상태는 Linear에서 관리한다.
@@ -52,9 +60,7 @@ In Review   = review/inspect/PR 준비 단계
 Done        = 완료된 child issue
 ```
 
-implement, test, review, inspect 같은 세부 단계는 `phase:*` 라벨로 관리하지 않는다. phase label은 목록을 복잡하게 만들고, 상태와 실제 git diff가 어긋날 때 agent가 불필요한 문맥을 다시 읽게 만든다.
-
-필요한 세부 상태는 짧은 Linear comment 또는 final response에 남긴다.
+implement, test, review, inspect 같은 세부 단계는 짧은 Linear comment, final response, PR description에 남긴다. Linear 목록에서는 큰 상태와 repo/focus/priority만 보고 다음 액션을 판단할 수 있게 유지한다.
 
 예:
 

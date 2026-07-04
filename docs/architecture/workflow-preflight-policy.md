@@ -1,14 +1,30 @@
 # Workflow Preflight Policy
 
-## 목적
-
-workflow agent가 시작할 때 긴 Linear 본문, 큰 LLM Wiki 문서, 전체 git diff를 습관적으로 읽지 않게 하는 공통 preflight 정책이다.
+이 문서는 backend, pipelines agent가 작업 시작 전에 같은 방식으로 "무슨 작업을 하고 있는지" 판단하기 위한 공통 기준이다.
 
 핵심은 하나다.
 
 ```text
 현재 track을 먼저 식별하고, 가장 작은 근거부터 읽는다.
 ```
+
+토큰 비용을 줄이기 위해 이 문서는 [Context Budget Policy](context-budget-policy.md)를 따른다. agent는 현재 판단에 필요한 가장 작은 source부터 읽고, metadata/status/diff stat으로 부족할 때만 전체 문서나 상세 diff를 연다.
+
+## 목적
+
+workflow 파일마다 Linear, implementation plan, git diff 확인 규칙을 길게 반복하지 않기 위해 공통 판단 기준을 이 문서에 둔다. 각 workflow는 자기 역할에 필요한 추가 규칙만 가진다.
+
+## Source Of Truth
+
+작업 상태의 원천은 다음 순서로 판단한다.
+
+1. 사용자가 명시한 Linear issue key
+2. 현재 브랜치명에 포함된 issue key
+3. `implementation_plan.md` 상단 metadata
+4. `current-focus` 라벨과 repo label이 함께 붙은 unblocked child issue
+5. active project 안에서 repo label, blocking 관계, 최근 대화 맥락이 맞는 child issue
+
+Linear issue를 끝내 식별할 수 없으면 구현, 테스트, 리뷰, inspect를 시작하지 않는다. 이때는 issue 생성 또는 지정이 필요하다고 보고한다.
 
 ## 읽기 순서
 
@@ -38,9 +54,12 @@ agent는 시작할 때 다음 순서로 확인한다.
 Linear는 현재 상태판이다.
 
 - status는 큰 흐름만 표현한다.
-- `phase:*` label은 사용하지 않는다.
 - `current-focus`는 현재 capability와 바로 실행할 child issue에만 붙인다.
 - 세부 workflow 단계는 짧은 Linear comment, final response, PR description으로 표현한다.
+
+## PR Linking
+
+PR을 만들 때 완료되는 child issue만 `Fixes MAT-xx`로 연결한다. parent issue, project-level issue, epic 성격의 issue는 `Refs MAT-yy`로만 연결한다.
 
 ## Context Budget 기준
 
