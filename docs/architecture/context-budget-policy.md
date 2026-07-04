@@ -4,19 +4,58 @@ Mate는 Linear, LLM Wiki, workflow task 파일, git diff를 함께 사용한다.
 
 이 문서는 agent가 필요한 맥락은 놓치지 않으면서도, 반복 조회와 과도한 문서 로딩을 줄이기 위한 운영 기준이다.
 
+> Read the smallest source that can answer the current decision. Prefer summaries, metadata, status, diff stat, and targeted sections before opening full documents.
+
 ## 기본 원칙
 
 ```text
 Linear = 현재 상태판
 implementation_plan.md = 현재 track의 구현 명세
 tasks/*.md = workflow별 scratch/checklist
+tasks/context/MAT-xx.md = 선택적 issue 맥락 캐시
 LLM Wiki = 장기 도메인/아키텍처 기억
 git diff = 실제 변경 사실
 ```
 
-agent는 이 네 가지를 같은 목적으로 반복해서 읽지 않는다.
+agent는 이 source들을 같은 목적으로 반복해서 읽지 않는다.
 
 예를 들어 `implementation_plan.md`가 이미 현재 Linear issue와 같은 `active_track`을 가리키면, Linear issue의 긴 description을 다시 읽지 않는다.
+
+## Evidence Ladder
+
+agent는 기본적으로 아래 순서로만 맥락을 펼친다.
+
+```text
+사용자 요청
+-> 현재 branch / Linear key
+-> Linear current-focus/status/labels
+-> implementation_plan.md metadata
+-> tasks/*.md Handoff Summary
+-> git diff --stat
+-> git diff --name-only
+-> targeted diff
+-> full file
+-> full document
+```
+
+위 단계에서 현재 판단을 할 수 있으면 다음 단계로 넘어가지 않는다.
+
+이미 Context Pack이 있거나 cross-repo/장기 작업처럼 반복 조회 비용이 큰 경우에만 `tasks/context/MAT-xx.md`를 중간에 읽는다.
+
+## Issue Context Pack
+
+issue별 최소 작업 지도는 필요할 때만 `tasks/context/MAT-xx.md`에 둔다.
+
+Context Pack에는 goal, repo, branch, active track, key docs, changed files, must-not-touch, validation, next reader만 짧게 적는다.
+
+원칙:
+
+- 20~40줄 안에서 유지한다.
+- 작업 로그를 누적하지 않는다.
+- Linear issue description, wiki 문서, implementation plan을 복사하지 않는다.
+- Context Pack이 없다면 만들지 말고 먼저 current-focus, plan metadata, Handoff Summary, diff stat으로 충분한지 판단한다.
+
+상세 기준은 [Issue Context Pack](issue-context-pack.md)을 따른다.
 
 ## Linear 사용 기준
 
