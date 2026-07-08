@@ -46,7 +46,7 @@ flowchart TD
 6. 정규화 로직이 payload item을 순회한다.
 7. 정상 item은 공고 테이블에 upsert한다.
 8. 필수키 누락, 형식 오류 같은 item 오류는 failure table에 저장한다.
-9. 모든 item 성공이면 `PROCESSED`, 일부 item 실패면 `PROCESSED_WITH_ERRORS`, 일시적 시스템 오류면 `RETRY_WAIT`, 재시도 한도 초과나 치명 오류면 `FAILED`로 전환한다.
+9. 모든 item 성공이면 `PROCESSED`, 일부 item 실패면 `PARTIALLY_PROCESSED`, 일시적 시스템 오류면 `RETRY_WAIT`, 재시도 한도 초과나 치명 오류면 `FAILED`로 전환한다.
 
 ## 6. 주요 설계 결정
 
@@ -70,10 +70,10 @@ DB 연결 실패, SQL 오류, 코드 오류는 payload 전체 실패로 처리�
 - 동일 `requestKey` 중복 요청 시 기존 payload를 반환하는지 검증
 - malformed item이 있을 때 정상 item은 저장되고 실패 item은 failure table에 남는지 검증
 - 모든 item 성공 시 `PROCESSED`로 전환되는지 검증
-- 일부 item 실패 시 `PROCESSED_WITH_ERRORS`로 전환되는지 검증
+- 일부 item 실패 시 `PARTIALLY_PROCESSED`로 전환되는지 검증
 - DB/SQL 오류 시 transaction rollback과 `FAILED` 전환이 되는지 검증
 - process API를 중복 호출해도 같은 payload가 중복 반영되지 않는지 검증
-- Airflow가 `PROCESSED`, `PROCESSED_WITH_ERRORS`, `FAILED` 응답을 구분해 후속 task 여부를 판단할 수 있는지 검증
+- Airflow가 `PROCESSED`, `PARTIALLY_PROCESSED`, `FAILED` 응답을 구분해 후속 task 여부를 판단할 수 있는지 검증
 
 ## 8. 운영/장애 고려
 
@@ -92,4 +92,5 @@ DB 연결 실패, SQL 오류, 코드 오류는 payload 전체 실패로 처리�
 
 - [Source Payload 정책](../../architecture/source-payload-policy.md)
 - [ADR-0003 Source Payload 부분 성공 처리](../../decisions/ADR-0003-source-payload-partial-success.md)
+- [ADR-0004 Source Payload 상태명 통일](../../decisions/ADR-0004-source-payload-status-language.md)
 - [source-payload-normalization archived workboard](../../../workboard/source-payload-normalization.md)

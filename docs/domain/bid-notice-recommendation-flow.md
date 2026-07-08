@@ -458,7 +458,7 @@ Mate의 정책은 다음과 같다.
 
 - 개별 공고 데이터 오류: 정상 공고는 저장하고, 오류 공고만 실패로 기록한다.
 - DB 연결 실패, SQL 오류, 코드 오류: 전체 transaction rollback 후 payload를 `FAILED`로 둔다.
-- 일부 공고만 실패한 payload는 `PROCESSED_WITH_ERRORS`로 둔다.
+- 일부 공고만 실패한 payload는 `PARTIALLY_PROCESSED`로 둔다.
 - 어떤 item이 실패했는지는 별도 실패 테이블에 저장한다.
 
 이 방식은 단순하지는 않지만 운영에 유리하다.

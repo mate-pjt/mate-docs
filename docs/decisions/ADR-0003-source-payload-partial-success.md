@@ -19,8 +19,10 @@ Accepted
 ## 상태 규칙
 
 - 모든 item 성공: `PROCESSED`
-- 일부 item 실패: `PROCESSED_WITH_ERRORS`
+- 일부 item 실패: `PARTIALLY_PROCESSED`
 - DB/SQL/코드 오류: `FAILED`
+
+`PROCESSED_WITH_ERRORS`는 과거 일반 공고 source payload에서 사용하던 이름이다. 상태명은 도메인 용어를 통일하기 위해 `PARTIALLY_PROCESSED`를 표준으로 사용한다.
 
 ## 추가 저장
 

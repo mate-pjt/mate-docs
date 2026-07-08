@@ -1,0 +1,238 @@
+# ADR-0005 Window 기반 보강 수집과 Collection Run 사용
+
+## 상태
+
+Accepted
+
+## 배경
+
+Mate는 나라장터 공고를 추천 가능한 데이터로 만들기 위해 여러 원천 API를 함께 수집한다.
+
+처음에는 공고 목록을 먼저 저장하고, 저장된 공고별로 후속 API를 하나씩 호출하는 방식이 이해하기 쉬워 보였다.
+
+예:
+
+```text
+공고 A 저장
+-> A의 면허제한 API 호출
+
+공고 B 저장
+-> B의 면허제한 API 호출
+
+공고 C 저장
+-> C의 면허제한 API 호출
+```
+
+이 방식은 특정 공고 하나를 다시 확인하거나 운영자가 수동 재처리할 때는 유용하다.
+
+하지만 주수집과 과거 데이터 백필에는 문제가 있다.
+
+- 공고 수만큼 API 호출이 늘어난다.
+- 과거 기간을 넓게 다시 수집하면 호출 수가 빠르게 커진다.
+- 후속 API 응답에 row가 없을 때, 아직 수집하지 않은 것인지, 실패한 것인지, 정말 데이터가 없는 것인지 구분하기 어렵다.
+- 면허제한, 참가가능지역, 기초금액처럼 여러 보강 API가 붙을수록 공고별 단건 호출 흐름이 복잡해진다.
+
+나라장터 보강 API 중 일부는 공고번호 기반 단건 조회뿐 아니라 `inqryBgnDt`, `inqryEndDt`, `pageNo`, `numOfRows` 같은 기간 window 기반 조회를 제공한다.
+
+따라서 Mate의 주수집은 공고 하나씩 후속 API를 호출하는 방식보다, 일정 시간 범위 window를 기준으로 한 번에 수집하는 방식이 더 적합하다.
+
+## 결정
+
+대량 주수집과 백필은 window 기반으로 처리한다.
+
+공고별 단건 수집은 repair, debug, 운영자 수동 재처리 용도로 남긴다.
+
+Mate의 표준 수집 단위는 `collection run`이다.
+
+`collection run`은 Airflow가 담당한 한 번의 수집 묶음이다.
+
+예:
+
+```text
+collection run
+-> window: 2026-07-07 10:00 ~ 10:29
+-> operation 1: 공고 목록 수집
+-> operation 2: 면허제한 수집
+-> later: 참가가능지역, 기초금액, 첨부파일
+```
+
+각 원천 API 작업은 `operation`으로 본다.
+
+예:
+
+| operation | 의미 |
+|---|---|
+| `BID_NOTICE_LIST` | 공고 목록 수집 |
+| `LICENSE_LIMIT` | 공고별 면허/업종 제한 수집 |
+| `PARTICIPATION_REGION` | 참가가능지역 수집 |
+| `BASE_AMOUNT` | 기초금액/예정가격 관련 정보 수집 |
+| `ATTACHMENT` | 첨부파일 수집 |
+
+Airflow는 각 operation의 모든 page 수집이 끝나면 backend에 `operation complete`를 호출한다.
+
+`operation complete`는 "이 원천 API 작업의 모든 page를 끝까지 조회했다"는 선언이다.
+
+## 흐름
+
+주수집 흐름은 다음과 같다.
+
+```mermaid
+sequenceDiagram
+    participant A as Airflow
+    participant N as 나라장터
+    participant B as mate-backend
+
+    A->>B: collection run 생성
+    A->>N: 공고 목록 API window 조회
+    A->>B: 공고 목록 원문 JSON 저장 요청
+    B->>B: 공고 기본 정보 정규화
+    A->>B: BID_NOTICE_LIST operation complete
+
+    A->>N: 면허제한 API 같은 window 조회
+    A->>B: 면허제한 원문 JSON 저장 요청
+    B->>B: 면허제한 정규화 + 공고-업종 색인
+    A->>B: LICENSE_LIMIT operation complete
+    B->>B: row 없는 공고를 NO_ROWS로 확정
+```
+
+여기서 중요한 점은 원문 JSON 저장과 operation complete의 역할이 다르다는 것이다.
+
+| 구분 | 의미 |
+|---|---|
+| 원문 JSON 저장 | 특정 API page 응답을 backend에 보존했다는 뜻 |
+| operation complete | 해당 operation의 모든 page 수집이 끝났다는 뜻 |
+
+원문 JSON 저장만으로는 "응답에 없던 공고"를 판단할 수 없다.
+
+operation complete가 있어야 backend가 이번 run의 기준 공고 목록과 후속 API 응답을 비교할 수 있다.
+
+## 예시
+
+Airflow가 10:00~10:29 window를 수집했다고 하자.
+
+공고 목록 API 결과:
+
+```text
+A
+B
+C
+D
+```
+
+면허제한 API 결과:
+
+```text
+A의 면허제한 row
+C의 면허제한 row
+```
+
+이때 backend는 면허제한 API 응답만 보고 B와 D를 판단할 수 없다.
+
+가능성이 여러 가지이기 때문이다.
+
+- 아직 면허제한 API를 다 호출하지 않았다.
+- 일부 page 수집이 실패했다.
+- 면허제한 API에는 정말 B와 D row가 없다.
+
+Airflow가 `LICENSE_LIMIT` operation complete를 호출하면 backend는 다음처럼 확정할 수 있다.
+
+```text
+A -> LICENSE_LIMIT / HAS_ROWS
+B -> LICENSE_LIMIT / NO_ROWS
+C -> LICENSE_LIMIT / HAS_ROWS
+D -> LICENSE_LIMIT / NO_ROWS
+```
+
+`NO_ROWS`는 "법적으로 면허제한이 없다"는 최종 판단이 아니다.
+
+정확한 의미는 다음이다.
+
+```text
+이번 collection run의 LICENSE_LIMIT operation을 끝까지 조회했지만,
+나라장터 응답 안에는 이 공고의 면허제한 row가 없었다.
+```
+
+이 구분이 있어야 운영자가 나중에 실패, 미수집, row 없음 상태를 구분할 수 있다.
+
+## Airflow와 backend 책임
+
+Airflow의 책임:
+
+- 수집 window 결정
+- 나라장터 API 호출
+- pagination 처리
+- retry/backfill 실행
+- backend에 원문 JSON 전달
+- operation complete 호출
+
+backend의 책임:
+
+- collection run 저장
+- 원문 JSON 보존
+- 도메인 정규화
+- 공고별 보강 상태 확정
+- 실패 item 기록
+- 사용자 API와 추천 API가 사용할 조회 모델 제공
+
+Airflow는 Mate application schema에 직접 쓰지 않는다.
+
+backend를 통해 저장해야 DB 스키마 소유권, 도메인 정규화 규칙, 테스트 기준이 한 곳에 모인다.
+
+## 단건 수집의 위치
+
+공고별 단건 수집은 버리지 않는다.
+
+다만 주수집의 기본 경로로 보지 않는다.
+
+단건 수집은 다음 상황에서 사용한다.
+
+- 운영자가 특정 공고를 다시 수집하는 경우
+- 실패한 공고 하나를 수동으로 복구하는 경우
+- 개발자가 나라장터 응답을 디버깅하는 경우
+- repair DAG가 backend의 재처리 요청을 claim해서 처리하는 경우
+
+즉:
+
+```text
+주수집 / 백필 -> window 기반
+수동 복구 / 디버깅 -> 공고별 단건 기반
+```
+
+## 적용 범위
+
+이 패턴은 먼저 면허제한에 적용한다.
+
+그 다음 같은 방식으로 확장한다.
+
+- 참가가능지역
+- 기초금액
+- 첨부파일 메타데이터
+- 첨부파일 다운로드
+- AI 파싱 결과 적재
+
+각 operation의 세부 도메인 해석은 별도 domain 문서에서 다룬다.
+
+이 ADR은 "어떤 수집 운영 패턴을 표준으로 삼을지"를 결정한다.
+
+## 결과
+
+좋아지는 점:
+
+- 대량 수집과 백필에서 API 호출 수를 줄일 수 있다.
+- Airflow UI에서 수집 단계가 operation 단위로 보인다.
+- backend가 row 없음 상태를 명확히 확정할 수 있다.
+- 면허제한, 참가가능지역, 기초금액이 같은 운영 모델을 공유한다.
+- repair/debug용 단건 수집과 주수집 경로가 분리된다.
+
+감수하는 점:
+
+- backend에 collection run과 operation 상태 관리가 필요하다.
+- Airflow는 원문 payload 저장뿐 아니라 operation complete도 호출해야 한다.
+- `NO_ROWS` 같은 상태는 "원천 API 응답 기준의 수집 상태"이지, 법적/업무적 최종 해석이 아님을 문서와 UI에서 분명히 해야 한다.
+
+## 관련 문서
+
+- [Airflow 데이터 파이프라인](../architecture/data-pipeline-airflow.md)
+- [Source Payload 정책](../architecture/source-payload-policy.md)
+- [ADR-0001 Airflow를 수집 경로로 사용](ADR-0001-use-airflow-for-collection.md)
+- [ADR-0003 Source Payload 부분 성공 처리](ADR-0003-source-payload-partial-success.md)

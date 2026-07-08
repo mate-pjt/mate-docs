@@ -10,6 +10,7 @@
 - [공고 도메인](docs/domain/bid-notice.md)
 - [공고 추천 도메인과 데이터 적재 흐름](docs/domain/bid-notice-recommendation-flow.md)
 - [업종 마스터 도메인](docs/domain/industry-master.md)
+- [공고 면허제한 도메인](docs/domain/bid-notice-license-limit.md)
 - [업체 정보와 외부 데이터](docs/domain/company-profile-data.md)
 - [Repo 구조와 역할](docs/architecture/repo-structure.md)
 - [Airflow 데이터 파이프라인](docs/architecture/data-pipeline-airflow.md)
@@ -30,6 +31,8 @@
 - [ADR-0001 Airflow를 수집 경로로 사용](docs/decisions/ADR-0001-use-airflow-for-collection.md)
 - [ADR-0002 JPA 대신 jOOQ 사용](docs/decisions/ADR-0002-use-jooq-instead-of-jpa.md)
 - [ADR-0003 Source Payload 부분 성공 처리](docs/decisions/ADR-0003-source-payload-partial-success.md)
+- [ADR-0004 Source Payload 상태명 통일](docs/decisions/ADR-0004-source-payload-status-language.md)
+- [ADR-0005 Window 기반 보강 수집과 Collection Run 사용](docs/decisions/ADR-0005-window-collection-run-pattern.md)
 
 ## 현재 작업 상태
 
