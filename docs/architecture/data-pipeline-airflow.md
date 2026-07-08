@@ -6,7 +6,8 @@
 
 - 전체 데이터 흐름만 확인할 때: `전체 큰 그림`만 읽는다.
 - Airflow와 Spring backend 책임을 구분할 때: `기본 역할`, `Airflow와 backend의 경계`만 읽는다.
-- Source Payload ingest/process 흐름을 확인할 때: `Source Payload 요청 흐름`, `Source Payload 정규화 요청 흐름`만 읽는다.
+- Source Payload ingest/process 흐름을 확인할 때: `Source Payload 요청 흐름`, `Source Payload 정규화 요청 흐름`, `Source Payload 상태 전이`만 읽는다.
+- window 기반 보강 수집을 확인할 때: `Collection Run과 Operation Complete`만 읽는다.
 - 면허/업종/참가가능지역 보강 API 작업을 할 때: `보강 API 수집 메모`와 해당 `collect_*` 섹션만 읽는다.
 - Airflow 학습 설명이 필요할 때: 이 문서가 아니라 `docs/study`를 확인한다.
 
@@ -48,6 +49,7 @@ Airflow를 쓰면 수집 작업을 별도 운영 단위로 분리할 수 있다.
 ```mermaid
 flowchart LR
     N["나라장터 API"] --> A["mate-pipelines<br/>Airflow DAG"]
+    A --> C["mate-backend<br/>Collection Run API"]
     A --> B["mate-backend<br/>Source Payload Ingest API"]
     B --> R["bid_notice_source_payloads<br/>원본 JSON"]
     A --> P["mate-backend<br/>Source Payload Process API"]
@@ -55,12 +57,16 @@ flowchart LR
     P --> D["정규화 서비스<br/>jOOQ 기반 저장"]
     D --> M["도메인 테이블<br/>bid_notices, industries, regions"]
     D --> Q["추천/검색 색인"]
+    A --> O["mate-backend<br/>Operation Complete API"]
+    O --> S["공고별 보강 상태<br/>HAS_ROWS, NO_ROWS, FAILED"]
     Q --> U["사용자 추천 API"]
 ```
 
 핵심은 Airflow가 나라장터에서 데이터를 가져오고, backend가 그 데이터를 Mate 도메인으로 해석한다는 점이다.
 
 원본 저장과 정규화 실행은 분리한다. Airflow는 원본 저장 API 응답으로 `sourcePayloadId`를 받은 뒤, 다음 task에서 backend 정규화 API를 명시적으로 호출한다. 이렇게 해야 Airflow UI에서 "수집은 됐지만 정규화가 실패한 상태"와 "정규화까지 끝난 상태"를 구분할 수 있다.
+
+window 기반 보강 수집에서는 여기에 `collection run`과 `operation complete`가 추가된다. Airflow가 이번 실행의 시간 범위를 하나의 run으로 만들고, 각 원천 API 작업이 끝날 때 backend에 완료를 알려준다. 그래야 backend가 "API 응답에 row가 없던 공고"도 `NO_ROWS` 같은 상태로 확정할 수 있다.
 
 ## 1차 DAG 흐름
 
@@ -110,7 +116,73 @@ Backend
 -> 일부 item 매핑 실패는 별도 실패 기록 또는 부분 성공 상태로 관리
 ```
 
-이 메모는 최종 설계가 아니다. 면허제한, 참가가능지역, 기초금액 작업을 시작할 때 별도 design workflow에서 source payload 테이블 공유 여부, 부분 실패 정책, 재처리 정책, Airflow task 순서를 다시 확정한다.
+이 메모의 기본 방향은 MAT-26/MAT-27에서 `collection run + operation complete` 구조로 확정했다. 면허제한을 먼저 적용하고, 참가가능지역과 기초금액도 같은 운영 모델로 확장한다.
+
+## Collection Run과 Operation Complete
+
+`collection run`은 Airflow가 담당한 한 번의 수집 묶음이다.
+
+예를 들어 Airflow가 2026-07-07 10:00부터 10:29까지의 공고를 수집한다면, 이 시간 범위 전체가 하나의 collection run이다.
+
+```text
+collection run
+-> window: 2026-07-07 10:00 ~ 10:29
+-> operation 1: 공고 목록 수집
+-> operation 2: 면허제한 수집
+-> later: 참가가능지역, 기초금액, 첨부파일
+```
+
+`operation complete`는 그 run 안에서 특정 원천 API 작업이 끝났다는 선언이다.
+
+이 선언이 필요한 이유는 "응답에 row가 없었다"는 사실도 운영 상태로 남겨야 하기 때문이다.
+
+예를 들어 이번 run에서 공고 A, B, C가 들어왔다고 하자.
+
+```text
+공고 목록 수집 결과:
+- A
+- B
+- C
+
+면허제한 API 응답:
+- A의 면허제한 row
+- C의 면허제한 row
+```
+
+이때 B는 실패일까? 아직 수집 전일까? 아니면 면허제한이 없는 공고일까?
+
+Airflow가 `LICENSE_LIMIT` operation complete를 호출하면 backend는 이렇게 판단할 수 있다.
+
+```text
+A: 면허제한 row 있음 -> HAS_ROWS
+B: 이번 run 대상인데 면허제한 row 없음 -> NO_ROWS
+C: 면허제한 row 있음 -> HAS_ROWS
+```
+
+즉 source payload 저장은 "원본 페이지를 받았다"는 뜻이고, operation complete는 "이 operation의 모든 페이지 수집이 끝났다"는 뜻이다. 두 API는 역할이 다르다.
+
+주수집 흐름은 다음처럼 본다.
+
+```mermaid
+sequenceDiagram
+    participant A as Airflow
+    participant N as 나라장터
+    participant B as mate-backend
+
+    A->>B: collection run 생성
+    A->>N: 공고 목록 API window 조회
+    A->>B: 공고 목록 source payload 저장
+    B->>B: 공고 기본 정보 정규화
+    A->>B: BID_NOTICE_LIST operation complete
+
+    A->>N: 면허제한 API 같은 window 조회
+    A->>B: 면허제한 source payload 저장
+    B->>B: 면허제한 정규화 + 공고-업종 색인
+    A->>B: LICENSE_LIMIT operation complete
+    B->>B: row 없는 공고를 NO_ROWS로 확정
+```
+
+이 패턴은 이후 참가가능지역, 기초금액에도 그대로 적용한다.
 
 ## 향후 확장 DAG 흐름
 
@@ -312,7 +384,7 @@ POST /internal/v1/nara/source-payloads/{sourcePayloadId}/process
 {
   "sourcePayloadId": 123,
   "processed": true,
-  "status": "PROCESSED_WITH_ERRORS",
+  "status": "PARTIALLY_PROCESSED",
   "succeededItemCount": 99,
   "failedItemCount": 1
 }
@@ -337,11 +409,11 @@ stateDiagram-v2
     [*] --> RECEIVED: 원본 저장 완료
     RECEIVED --> PROCESSING: Airflow가 process API 호출
     PROCESSING --> PROCESSED: 모든 item 정규화 성공
-    PROCESSING --> PROCESSED_WITH_ERRORS: 일부 item 실패, 정상 item 저장
+    PROCESSING --> PARTIALLY_PROCESSED: 일부 item 실패, 정상 item 저장
     PROCESSING --> RETRY_WAIT: 재시도 가능한 시스템 오류
     PROCESSING --> FAILED: 재시도 한도 초과 또는 치명 오류
     RETRY_WAIT --> PROCESSING: 재처리 요청
-    PROCESSED_WITH_ERRORS --> PROCESSED: 실패 item 재처리 성공
+    PARTIALLY_PROCESSED --> PROCESSED: 실패 item 재처리 성공
     FAILED --> RECEIVED: 재처리 요청
 ```
 
@@ -353,7 +425,7 @@ stateDiagram-v2
 | `PROCESSING` | 정규화 작업이 payload를 선점하고 처리 중 |
 | `RETRY_WAIT` | 일시적 시스템 오류로 다음 재시도를 기다림 |
 | `PROCESSED` | payload 안의 모든 item이 정상 반영됨 |
-| `PROCESSED_WITH_ERRORS` | 일부 item은 실패했지만 정상 item은 반영됨 |
+| `PARTIALLY_PROCESSED` | 일부 item은 실패했지만 정상 item은 반영됨 |
 | `FAILED` | 시스템 오류로 payload 전체 처리가 실패함 |
 
 ## 부분 실패 처리
@@ -366,7 +438,7 @@ Mate 정책:
 
 - 필수키 누락, 형식 오류: 해당 item만 실패 기록
 - 정상 item: 저장
-- 일부 실패: payload 상태 `PROCESSED_WITH_ERRORS`
+- 일부 실패: payload 상태 `PARTIALLY_PROCESSED`
 - DB 연결 실패, SQL 오류, 코드 버그: 전체 rollback 후 `FAILED`
 
 이렇게 하면 데이터 수집률을 유지하면서도 어떤 공고가 빠졌는지 추적할 수 있다.
@@ -472,3 +544,4 @@ Backend ingest API는 같은 요청이 여러 번 와도 안전해야 한다.
 - [Source Payload 정책](source-payload-policy.md)
 - [ADR-0001 Airflow를 수집 경로로 사용](../decisions/ADR-0001-use-airflow-for-collection.md)
 - [ADR-0003 Source Payload 부분 성공 처리](../decisions/ADR-0003-source-payload-partial-success.md)
+- [ADR-0004 Source Payload 상태명 통일](../decisions/ADR-0004-source-payload-status-language.md)

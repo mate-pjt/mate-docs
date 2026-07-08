@@ -49,6 +49,7 @@ flowchart TD
 ```
 
 상세한 도메인 설명은 [공고 추천 도메인과 데이터 적재 흐름](domain/bid-notice-recommendation-flow.md)을 본다.
+공고별 업종/면허 제한의 AND/OR 해석은 [공고 면허제한 도메인](domain/bid-notice-license-limit.md)을 본다.
 
 ## 현재 구현 순서
 
