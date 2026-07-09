@@ -26,5 +26,6 @@
 
 ## 현재 기능 노트
 
+- [지역 기준 데이터 파이프라인](data/region-reference-pipeline.md)
 - [Bid Notice Query API](backend/bid-notice-query-api.md)
 - [Source Payload Normalization](backend/source-payload-normalization.md)

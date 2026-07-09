@@ -1,4 +1,6 @@
 .DS_Store
+__pycache__/
+*.py[cod]
 
 # Obsidian local app state. The wiki itself is plain Markdown.
 .obsidian/

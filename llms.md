@@ -9,6 +9,7 @@
 - [프로젝트 전체 지도](docs/00-project-map.md)
 - [공고 도메인](docs/domain/bid-notice.md)
 - [공고 추천 도메인과 데이터 적재 흐름](docs/domain/bid-notice-recommendation-flow.md)
+- [참가가능지역과 지역 이력 도메인](docs/domain/participation-region.md)
 - [업종 마스터 도메인](docs/domain/industry-master.md)
 - [공고 면허제한 도메인](docs/domain/bid-notice-license-limit.md)
 - [업체 정보와 외부 데이터](docs/domain/company-profile-data.md)
@@ -47,6 +48,7 @@ LLM Wiki에는 Linear issue를 이해하는 데 필요한 도메인/아키텍처
 
 ## 기능/학습 기록
 
+- [지역 기준 데이터 파이프라인](docs/features/data/region-reference-pipeline.md)
 - [Source Payload Normalization](docs/features/backend/source-payload-normalization.md)
 - [jOOQ와 JDBC Driver](docs/study/backend/jooq-and-jdbc-driver.md)
 - [Testcontainers 작동 원리](docs/study/backend/testcontainers.md)
