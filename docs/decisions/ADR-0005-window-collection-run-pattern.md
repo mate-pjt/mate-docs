@@ -106,6 +106,27 @@ sequenceDiagram
 
 operation complete가 있어야 backend가 이번 run의 기준 공고 목록과 후속 API 응답을 비교할 수 있다.
 
+## 통합 보강 응답의 처리 범위
+
+나라장터의 일부 보강 API는 기간으로 조회할 때 공사, 물품, 용역 공고를 함께 반환할 수 있다. 요청에 공사만 지정하는 조건이 없기 때문에, 공사 공고만 수집하는 collection run에도 다른 업무 공고 row가 섞일 수 있다.
+
+이때 backend는 `bsnsDivNm=공사` 같은 업무 종류 고정 조건으로 원문을 잘라내지 않는다. 처리 기준은 이번 collection run의 공고 목록인 `nara_collection_run_notices`다.
+
+```text
+이번 run 공고: A, B, C
+보강 API 응답: A, B, D, E
+
+A, B -> 이번 run 대상이므로 정규화
+D, E -> 이번 run 밖이므로 원문에만 보존하고 정규화에서 제외
+C    -> operation complete 후 응답 row 없음(NO_ROWS)으로 확정
+```
+
+run 밖의 정상 item은 처리 실패가 아니다. 도메인 row와 failure row를 만들지 않으며, source payload의 원문 JSON에는 그대로 보존한다.
+
+공고번호·차수 누락처럼 run 소속 여부를 판별할 수 없는 원본 형식 오류는 기존 item failure 정책을 유지한다. 응답 envelope 전체가 잘못된 경우에는 source payload 전체 실패로 기록한다.
+
+이 규칙을 사용하면 나중에 물품·용역 공고 수집을 추가하더라도 보강 처리 기준을 바꿀 필요가 없다. 해당 업무 공고를 같은 collection run의 공고 목록에 포함하기만 하면 된다.
+
 ## 예시
 
 Airflow가 10:00~10:29 window를 수집했다고 하자.
