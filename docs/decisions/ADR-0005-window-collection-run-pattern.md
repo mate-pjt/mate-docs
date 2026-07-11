@@ -127,6 +127,25 @@ run 밖의 정상 item은 처리 실패가 아니다. 도메인 row와 failure r
 
 이 규칙을 사용하면 나중에 물품·용역 공고 수집을 추가하더라도 보강 처리 기준을 바꿀 필요가 없다. 해당 업무 공고를 같은 collection run의 공고 목록에 포함하기만 하면 된다.
 
+## 공고가 없는 빈 Collection Run
+
+수집 window에 신규 공고가 0건인 것은 정상적인 실행 결과다. 다만 `nara_collection_run_notices`가 비어 있다는 사실만으로는 실제 공고가 없었던 것인지, 공고 목록 원문 처리에 실패한 것인지 구분할 수 없다.
+
+따라서 `BID_NOTICE_LIST`를 0건으로 완료하려면 이번 run에 연결된 공고 목록 source payload가 존재하고, 모든 payload가 정상 처리됐으며, 원본 item 수의 합계가 0이어야 한다.
+
+면허제한과 참가가능지역은 다르게 처리한다. 공고 목록이 정상적으로 0건 확정됐다면 보강할 대상이 없으므로 source payload 없이도 각 operation을 0건 `COMPLETED`로 완료할 수 있다.
+
+backend가 공고 목록 완료 시 나머지 operation을 자동 완료하지는 않는다. Airflow는 외부 보강 API 호출을 생략할 수 있지만, 등록된 operation의 complete API는 각각 명시적으로 호출한다.
+
+```text
+BID_NOTICE_LIST complete       -> 성공한 빈 목록 원문 필요
+LICENSE_LIMIT complete         -> 공고 0건이면 원문 없이 완료 가능
+PARTICIPATION_REGION complete  -> 공고 0건이면 원문 없이 완료 가능
+모든 operation complete        -> collection run COMPLETED
+```
+
+공고 0건인 run에서 기존 DAG나 운영 실수로 보강 payload가 생성됐더라도, 그 payload 상태는 원문 이력으로 보존하되 대상 공고가 없는 operation의 성공을 막지 않는다.
+
 ## 예시
 
 Airflow가 10:00~10:29 window를 수집했다고 하자.
