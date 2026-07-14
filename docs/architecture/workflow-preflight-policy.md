@@ -21,8 +21,8 @@ workflow 파일마다 Linear, implementation plan, git diff 확인 규칙을 길
 1. 사용자가 명시한 Linear issue key
 2. 현재 브랜치명에 포함된 issue key
 3. `implementation_plan.md` 상단 metadata
-4. `current-focus` 라벨과 repo label이 함께 붙은 unblocked child issue
-5. active project 안에서 repo label, blocking 관계, 최근 대화 맥락이 맞는 child issue
+4. 현재 Cycle에서 repo label이 맞고 `Ready`이며 blocker가 없는 child issue
+5. 같은 조건의 후보가 여러 개면 due date, priority, dependency 순서
 
 Linear issue를 끝내 식별할 수 없으면 구현, 테스트, 리뷰, inspect를 시작하지 않는다. 이때는 issue 생성 또는 지정이 필요하다고 보고한다.
 
@@ -68,9 +68,10 @@ active_track: MAT-xx-short-name
 
 Linear는 현재 상태판이다.
 
-- status는 큰 흐름만 표현한다.
-- `current-focus`는 현재 capability와 바로 실행할 child issue에만 붙인다.
-- 세부 workflow 단계는 짧은 Linear comment, final response, PR description으로 표현한다.
+- Cycle은 blocker가 없고 이번 기간에 바로 실행할 issue를 묶는다.
+- Status는 `Backlog -> Ready -> In Progress -> In Review -> Ready to Merge -> Done`의 현재 위치를 표현한다.
+- blocker가 남은 issue는 Cycle 밖의 `Backlog`에 두고, blocker가 모두 끝나면 현재 Cycle과 `Ready`로 이동한다.
+- Linear comment는 예외적 실패나 중요한 인계가 있을 때만 짧게 남긴다.
 
 ## PR Linking
 

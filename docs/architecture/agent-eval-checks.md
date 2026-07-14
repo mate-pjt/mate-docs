@@ -15,7 +15,8 @@ Mate workflow가 같은 실수를 반복하지 않도록, 작업 시작과 종�
 - [ ] Linear issue가 식별됐다.
 - [ ] 새 track이거나 정보가 부족한 경우 Linear issue의 Goal, Scope, Non-goals, Validation을 확인했다.
 - [ ] 현재 workflow가 다룰 repo label과 issue가 맞다.
-- [ ] blocked issue가 아닌지 확인했다.
+- [ ] implement 대상은 현재 Cycle의 `Ready`이고 blocker가 없으며, test/review/inspect는 현재 branch와 diff의 issue를 이어받았다.
+- [ ] Linear Status가 현재 workflow 단계와 맞다.
 - [ ] `implementation_plan.md`, Linear issue, branch, git status가 같은 track을 가리킨다.
 - [ ] 도메인·아키텍처 판단에 필요한 경우에만 관련 LLM Wiki 문서를 읽었다.
 - [ ] allowed/forbidden 영역이 명시됐거나, agent가 추정해서 사용자에게 보고했다.
@@ -34,7 +35,8 @@ Mate workflow가 같은 실수를 반복하지 않도록, 작업 시작과 종�
 - [ ] secret/logging 노출 위험이 없다.
 - [ ] cross-repo 계약 변경이 있으면 관련 repo/issue/docs에 반영 후보를 남겼다.
 - [ ] lesson, decision, feature note, study note가 필요한지 판단했다.
-- [ ] Linear에 남길 상태 업데이트는 짧게 준비했다.
+- [ ] Linear Status를 현재 workflow의 종료 상태에 맞췄다.
+- [ ] 예외적 실패나 중요한 인계가 있을 때만 짧은 Linear 코멘트를 준비했다.
 - [ ] background/sub-agent 실패가 있었다면 성공처럼 넘기지 않고 실패 위치와 남은 작업을 보고했다.
 
 ## Required Metrics
@@ -42,6 +44,7 @@ Mate workflow가 같은 실수를 반복하지 않도록, 작업 시작과 종�
 | Metric | Meaning | How to Check |
 |---|---|---|
 | `linear_issue_matched` | 작업이 Linear issue 하나와 연결되어 있는가 | issue key, branch, implementation_plan 확인 |
+| `linear_status_matched` | Linear Status가 현재 workflow 단계와 일치하는가 | issue status와 workflow 상태 전환표 확인 |
 | `validation_command_present` | issue 또는 implementation plan에 검증 방법이 있는가 | Linear issue와 implementation_plan 확인 |
 | `test_pass` | 필요한 검증이 통과했는가 | command 결과 |
 | `test_oracle_preserved` | 테스트 기대값이 현재 코드가 아니라 승인된 계약을 따르는가 | 계약 문서, 테스트 diff, 실패 분류 |

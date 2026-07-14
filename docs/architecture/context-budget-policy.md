@@ -27,7 +27,7 @@ agent는 기본적으로 아래 순서로만 맥락을 펼친다.
 ```text
 사용자 요청
 -> 현재 branch / Linear key
--> Linear current-focus/status/labels
+-> Linear issue key/status/Cycle/repo label
 -> implementation_plan.md metadata
 -> git status --short
 -> git diff --stat
@@ -54,7 +54,7 @@ Linear는 작업 상태를 확인하고 필요한 전환을 남기는 도구다.
 
 - 같은 issue description을 매 단계마다 full fetch
 - parent issue를 매번 full fetch
-- current-focus 전체 목록을 습관적으로 반복 조회
+- 현재 Cycle 전체를 매 단계마다 반복 조회
 - Linear 본문을 구현 명세의 원천으로 계속 사용
 
 권장 흐름:
@@ -66,7 +66,7 @@ Linear는 작업 상태를 확인하고 필요한 전환을 남기는 도구다.
 -> 필요한 경우 status/label만 업데이트
 ```
 
-사용자가 issue를 지정하지 않았고 브랜치에서도 찾지 못한 경우에만 `current-focus + repo label`로 후보를 좁힌다.
+사용자가 issue를 지정하지 않았고 브랜치와 계획서에서도 찾지 못한 경우에만 `현재 Cycle + repo label + Ready + unblocked`로 후보를 좁힌다.
 
 ## 파일 읽기 기준
 

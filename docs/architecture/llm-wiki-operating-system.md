@@ -277,8 +277,8 @@ lesson 문서는 가능하면 다음 구조를 따른다.
 1. 사용자 메시지 또는 현재 대화에서 Linear issue key/title을 확인한다.
 2. 브랜치명에 `MAT-123` 같은 key가 있으면 해당 Linear issue를 우선 사용한다.
 3. 사용자가 issue를 지정하지 않았고 브랜치에서도 찾지 못하면 Linear에서 후보를 추론한다.
-   - 먼저 `current-focus` 라벨과 현재 repo label을 함께 본다.
-   - implement workflow는 blocked가 아닌 child issue를 우선한다.
+   - 현재 Cycle에서 현재 repo label이 맞고 `Ready`이며 blocker가 없는 child issue를 본다.
+   - 후보가 여러 개면 due date, priority, dependency 순서로 좁힌다.
    - test/review/inspect workflow는 Linear issue를 참고하되 실제 `git diff`, 코드, 테스트 상태를 독립적으로 확인한다.
    - 후보가 하나면 사용자에게 확인하고, 후보가 여러 개면 추천 후보와 이유를 제시한다.
 4. 그래도 Linear issue가 없으면 현재 작업 상태의 원천이 없다고 보고하고, 필요하면 issue 생성 또는 지정이 필요하다고 말한다.
@@ -294,7 +294,7 @@ review workflow는 Linear issue, 구현 diff, 테스트 diff, 설정 변경을 �
 
 inspect workflow는 Linear issue, implementation plan, git diff, validation 결과가 같은 track 상태를 말하는지 확인한 뒤 QC를 시작한다.
 
-`current-focus` 라벨, parent/child issue 구조, blocking 관계는 design/orchestrator가 관리한다. implement, test, review, inspect workflow는 이를 읽어 작업 후보를 판단하지만, 사용자 요청 없이 focus를 옮기거나 parent issue를 닫지 않는다.
+Cycle, due date, parent/child issue 구조와 blocking 관계는 design/orchestrator가 관리한다. implement, test, review, inspect workflow는 현재 issue의 상태를 자기 단계에 맞게 전환한다. parent issue는 모든 child와 완료 조건을 확인한 뒤 사용자 승인으로 닫는다.
 
 ## Obsidian 사용
 
