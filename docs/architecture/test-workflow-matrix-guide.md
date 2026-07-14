@@ -4,12 +4,43 @@
 
 ## 기본 원칙
 
-테스트 매트릭스는 production 코드와 실제 diff를 직접 분석해서 만든다. 구현자의 완료 기록이나 Linear issue 설명은 범위 확인용 힌트일 뿐, 테스트 설계의 정답이 아니다.
+테스트 매트릭스는 production 코드와 실제 diff를 직접 분석해서 만든다. 다만 production 코드는 테스트 대상이지 정답이 아니다. 구현자의 완료 기록, 현재 코드, 기존 테스트는 범위와 현상을 이해하는 근거이며, 승인된 계약을 대신하지 않는다.
+
+테스트의 기대 결과는 다음 순서로 판단한다.
+
+1. 승인된 도메인 규칙, ADR, API 계약, 인수 조건
+2. 외부 시스템 계약, DB 제약, 보안·운영 불변식
+3. 현재 production 코드의 동작
+4. 기존 테스트의 기대값
+
+상위 근거와 하위 근거가 충돌하면 상위 근거를 따른다. 계약이 서로 충돌하거나 비어 있으면 기대값을 임의로 정하지 않고 사용자와 먼저 확정한다.
+
+## 테스트 실패 분류
+
+테스트가 실패하면 코드나 기대값을 수정하기 전에 먼저 원인을 분류한다.
+
+| 분류 | 판단 기준 | 처리 |
+|---|---|---|
+| production 결함 | 테스트 기대값이 승인된 계약과 일치하지만 현재 코드가 다르게 동작함 | 기대값을 유지하고 결함을 보고한다. production 수정은 승인된 구현 또는 리뷰 수정 절차로 넘긴다. |
+| 테스트 결함 | 테스트 설정·mock·기대값이 승인된 계약을 잘못 표현함 | 근거를 설명한 뒤 테스트를 수정한다. |
+| 계약 불명확 | 문서·API·도메인 규칙이 충돌하거나 기대 결과가 정의되지 않음 | 수정을 멈추고 사용자와 계약을 확정한다. |
+| 환경·불안정 문제 | 시간, 순서, 외부 환경, DB 상태 등으로 결과가 흔들림 | 원인을 격리하고 안정적인 검증으로 바꾼다. |
+
+테스트 기대값 변경은 승인된 계약 변경 또는 테스트 결함의 근거가 있을 때만 한다. 현재 production 코드가 그렇게 동작한다는 사실만으로 기대값을 맞추지 않는다.
+
+## 커버리지 사용 원칙
+
+커버리지는 검증되지 않은 위험을 찾는 신호이지 테스트의 목적이 아니다.
+
+- 중요한 동작이나 분기가 빠졌다면 의미 있는 assertion을 가진 테스트를 추가한다.
+- 생성 코드나 기계적인 코드의 제외가 필요하면 최소 범위로 한정하고 근거를 남긴다.
+- 수치만 올리기 위한 호출 테스트, 의미 없는 assertion, production 구조 변경, 광범위한 제외 설정은 품질 개선으로 인정하지 않는다.
+- 커버리지 설정이나 제외 범위가 바뀌면 review/inspect에서 변경 이유와 숨겨지는 코드 범위를 확인한다.
 
 항상 포함할 정보:
 
 - 기능/도메인
-- 레이어: Entity, Repository, Service, Controller, Scheduler, Client 등
+- 레이어: Domain, Application Service, Input Adapter, Output Adapter, Scheduler, Client 등
 - 테스트 타입: 단위, 통합, 회귀
 - 기존 테스트 존재 여부
 - 테스트가 필요한 이유
@@ -37,7 +68,7 @@ Happy Path만 나열하지 않는다. 실제 회귀를 잡을 수 있는 조건�
 - 외부 의존성 실패
 - transaction 경계
 
-테스트 수는 부족한 것보다 많은 편을 우선하되, 같은 동작을 이름만 바꿔 반복하지 않는다.
+테스트 개수보다 계약 위반과 실제 회귀를 잡는 능력을 우선한다. 같은 동작을 이름만 바꿔 반복하거나 수치만 올리는 테스트는 추가하지 않는다.
 
 ## 작성 순서
 
@@ -92,27 +123,23 @@ production 코드는 테스트 대상의 핵심 분기나 정책만 5~15줄 이�
 **검증 대상 production 코드 (`NaraSourcePayloadIngestionService.kt:30`)**
 
 ```kotlin
-repository.findByRequestKey(request.requestKey)?.let { existing ->
-    return existing.toResponse(duplicate = true)
-}
-
-val saved = repository.saveAndFlush(payload)
-return saved.toResponse(duplicate = false)
+val saved = sourcePayloadPort.insertIfAbsent(command)
+return saved.payload.toResult(duplicate = !saved.inserted)
 ```
 
-이 코드는 기존 `requestKey`가 있으면 저장을 생략하고, 없으면 새 payload를 저장하는 멱등 처리다. 단위 테스트는 duplicate 응답을 확인하지만 저장 미호출과 실제 DB row 개수는 별도 검증이 필요하다.
+이 코드는 persistence adapter가 `requestKey` 충돌을 DB에서 원자적으로 판정하고, application service가 신규 저장 여부를 응답으로 바꾸는 멱등 처리다. 단위 테스트는 duplicate 응답을 확인하고, 실제 PostgreSQL 통합 테스트는 동일 요청이 동시에 와도 DB row가 하나인지 검증해야 한다.
 
 **1단: 기능 검증 매트릭스**
 
 | 기능 카테고리 | 코드가 하는 일 | 기능 테스트가 필요한 이유 | 기존 검증 | 부족한 부분 | 위험도 |
 |---|---|---|---|---|---:|
-| requestKey 기반 중복 저장 방지 | 동일한 requestKey의 payload가 있으면 INSERT하지 않고 기존 payload 정보를 `duplicate=true`로 반환한다. | 동일한 Airflow 수집 요청이 여러 번 전달돼도 원본 payload는 한 번만 저장되어야 한다. | Mock으로 기존 payload 조회와 duplicate 응답을 검증한다. | 저장 미호출, 실제 DB row 개수, 최초 JSON 불변성 검증이 부족하다. | P0 |
+| requestKey 기반 중복 저장 방지 | 동일한 requestKey가 충돌하면 기존 원문을 반환하고 `duplicate=true`로 응답한다. | 동일한 Airflow 수집 요청이 여러 번 전달돼도 원문 payload는 한 번만 저장되어야 한다. | Port 반환값에 따른 duplicate 응답을 검증한다. | 실제 DB row 개수, 동시 요청, 최초 JSON 불변성 검증이 부족하다. | P0 |
 
 **2단: 테스트 실행 매트릭스**
 
 | 기능 카테고리 | 테스트 이름과 설명 | 상태 | 유형 | 테스트 시나리오 | 이 테스트가 필요한 이유 | 실패 시 의미 |
 |---|---|---|---|---|---|---|
-| requestKey 기반 중복 저장 방지 | **DB에 동일한 requestKey의 payload가 있으면 INSERT하지 않는다**<br>이미 저장된 요청을 다시 보내면 기존 payload를 반환하고 저장 로직을 실행하지 않는지 검증한다. | 기존 보강 | 단위 | 사전 조건: repository가 요청과 동일한 requestKey의 Entity를 반환한다.<br>실행: `service.ingest(request)`를 호출한다.<br>검증: 응답의 `duplicate=true`이고 저장 메서드는 호출되지 않는다. | 중복 요청을 감지한 뒤에도 INSERT를 실행하면 DB 제약 예외나 불필요한 write가 발생할 수 있다. | 동일한 원본 payload가 여러 row로 저장되거나 중복 요청이 오류로 처리될 수 있다. |
+| requestKey 기반 중복 저장 방지 | **동일 requestKey의 동시 요청이 DB row 하나로 수렴한다**<br>두 요청이 동시에 들어와도 한 요청만 신규 저장되고 둘 다 같은 원문을 가리키는지 검증한다. | 신규 | 통합 | 사전 조건: 빈 Testcontainers PostgreSQL을 준비한다.<br>실행: 같은 requestKey로 두 저장 요청을 동시에 실행한다.<br>검증: DB row는 1개이고 한 결과만 `inserted=true`, 두 결과의 원문 ID는 같다. | 애플리케이션의 사전 조회만으로 중복을 막으면 경쟁 상황에서 두 INSERT가 동시에 실행될 수 있다. | 재시도나 다중 worker 환경에서 원문 중복 또는 unique 예외가 발생할 수 있다. |
 
 ## 마무리
 

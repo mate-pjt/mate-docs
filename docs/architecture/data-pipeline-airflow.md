@@ -51,12 +51,13 @@ flowchart LR
     N["나라장터 API"] --> A["mate-pipelines<br/>Airflow DAG"]
     A --> C["mate-backend<br/>Collection Run API"]
     A --> B["mate-backend<br/>Source Payload Ingest API"]
-    B --> R["bid_notice_source_payloads<br/>원본 JSON"]
-    A --> P["mate-backend<br/>Source Payload Process API"]
-    R --> P
+    B --> R["processing Job +<br/>도메인 원본 JSON"]
+    R --> P["backend 비동기 처리<br/>claim / normalize / recovery"]
     P --> D["정규화 서비스<br/>jOOQ 기반 저장"]
     D --> M["도메인 테이블<br/>bid_notices, industries, regions"]
     D --> Q["추천/검색 색인"]
+    A --> W["mate-backend<br/>Readiness API"]
+    P --> W
     A --> O["mate-backend<br/>Operation Complete API"]
     O --> S["공고별 보강 상태<br/>HAS_ROWS, NO_ROWS, FAILED"]
     Q --> U["사용자 추천 API"]
@@ -64,7 +65,7 @@ flowchart LR
 
 핵심은 Airflow가 나라장터에서 데이터를 가져오고, backend가 그 데이터를 Mate 도메인으로 해석한다는 점이다.
 
-원본 저장과 정규화 실행은 분리한다. Airflow는 원본 저장 API 응답으로 `sourcePayloadId`를 받은 뒤, 다음 task에서 backend 정규화 API를 명시적으로 호출한다. 이렇게 해야 Airflow UI에서 "수집은 됐지만 정규화가 실패한 상태"와 "정규화까지 끝난 상태"를 구분할 수 있다.
+원본 저장과 정규화 실행은 분리한다. Airflow는 원본 저장 API를 호출하고, backend는 commit 이후 공통 processing Job을 비동기로 처리한다. Airflow는 다음 task에서 readiness API를 확인하여 "수집은 됐지만 정규화 중인 상태"와 "정규화가 끝난 상태"를 구분한다.
 
 window 기반 보강 수집에서는 여기에 `collection run`과 `operation complete`가 추가된다. Airflow가 이번 실행의 시간 범위를 하나의 run으로 만들고, 각 원천 API 작업이 끝날 때 backend에 완료를 알려준다. 그래야 backend가 "API 응답에 row가 없던 공고"도 `NO_ROWS` 같은 상태로 확정할 수 있다.
 
@@ -74,9 +75,10 @@ window 기반 보강 수집에서는 여기에 `collection run`과 `operation co
 flowchart TD
     A["daily_nara_bid_sync<br/>나라장터 공고 정기 수집 DAG"] --> B["collect_bid_notice_list<br/>공고 목록 페이지 수집"]
     B --> C["send_source_payload<br/>backend ingest API 호출"]
-    C --> D["store_source_payload<br/>원본 JSON 저장"]
-    D --> E["normalize_bid_notices<br/>backend process API 호출"]
-    E --> N["정규화 서비스<br/>공고 기본 정보 정규화"]
+    C --> D["store_source_payload<br/>Job + 원본 JSON 저장"]
+    D --> E["wait_bid_notice_ready<br/>backend readiness 확인"]
+    D --> N["backend 비동기 정규화<br/>공고 기본 정보 정규화"]
+    N --> E
     N --> F["upsert_search_indexes<br/>업종/지역/금액/마감일 색인"]
 ```
 
@@ -90,8 +92,8 @@ DAG는 "나라장터 공고 데이터를 주기적으로 수집하고, 추천에
 |---|---|---|
 | `collect_bid_notice_list` | 나라장터에서 새 공고 목록을 가져온다 | Airflow |
 | `send_source_payload` | 가져온 원본 응답을 backend에 전달한다 | Airflow |
-| `store_source_payload` | 원본 JSON을 중복 없이 저장한다 | Backend |
-| `normalize_bid_notices` | Airflow가 backend 정규화 API를 호출하고, backend가 `bid_notices`에 저장한다 | Airflow + Backend |
+| `store_source_payload` | processing Job과 원본 JSON을 중복 없이 저장한다 | Backend |
+| `wait_bid_notice_ready` | backend 비동기 정규화가 끝났는지 확인한다 | Airflow + Backend |
 | `upsert_search_indexes` | 업종/지역/금액/마감일 등 추천 필터용 데이터를 갱신한다 | Backend |
 
 Airflow task 이름은 기술적인 이름이지만, 실제 의미는 "외부 데이터를 가져오고, backend가 처리할 단계를 명시적으로 진행시키는 것"이다.
@@ -319,7 +321,7 @@ Airflow와 backend의 책임을 섞지 않는 것이 중요하다.
 | 외부 API 호출 | 담당 | 필요 시 보조 |
 | 재시도/백필 | 담당 | 요청 단위 멱등성 제공 |
 | 원본 저장 | 요청 전달 | 실제 저장 |
-| 정규화 실행 트리거 | 담당 | process API 제공 |
+| 정규화 실행 트리거와 복구 | readiness 확인 | 담당 |
 | 도메인 정규화 | 직접 하지 않음 | 담당 |
 | 추천 규칙 | 하지 않음 | 담당 |
 | 사용자 API | 하지 않음 | 담당 |
@@ -366,33 +368,9 @@ Airflow가 나라장터 API 응답을 받으면 backend ingest API로 전달한�
 - `MANUAL`: 운영자 수동 재처리
 - `RETRY`: 실패 후 재시도
 
-## Source Payload 정규화 요청 흐름
+## Source Payload 비동기 처리 흐름
 
-원본 저장 API는 원본 JSON을 안전하게 보존하고 `sourcePayloadId`를 반환한다.
-
-그 다음 Airflow가 별도 task에서 backend process API를 호출한다.
-
-예상 endpoint:
-
-```http
-POST /internal/v1/nara/source-payloads/{sourcePayloadId}/process
-```
-
-예상 응답:
-
-```json
-{
-  "sourcePayloadId": 123,
-  "processed": true,
-  "status": "PARTIALLY_PROCESSED",
-  "succeededItemCount": 99,
-  "failedItemCount": 1
-}
-```
-
-이 API는 사용자용 API가 아니라 Airflow와 운영자가 사용하는 내부 처리 API다.
-
-Spring backend는 이 API 안에서 기존 source payload 처리 정책을 수행한다.
+원본 저장 API는 공통 processing Job과 도메인 원본 JSON을 하나의 트랜잭션에서 저장한다. commit 이후 backend가 비동기로 다음 정책을 수행한다.
 
 - processing token으로 payload를 선점한다.
 - payload JSON을 operation별 parser로 해석한다.
@@ -400,19 +378,19 @@ Spring backend는 이 API 안에서 기존 source payload 처리 정책을 수�
 - 오류 item은 failure table에 기록한다.
 - 처리 결과에 따라 payload 상태를 변경한다.
 
-정규화 API는 처음에는 동기 처리로 둔다. page 단위 payload를 처리하고 결과를 바로 반환하면 Airflow가 다음 task 진행 여부를 판단하기 쉽다. 처리량이 커지면 나중에 작업 등록 API와 상태 조회 API로 확장할 수 있다.
+Airflow는 별도 process API를 호출하지 않고 readiness API에서 pending, partial, failed count를 확인한다. pending이 0이고 failed가 0이면 operation complete를 호출한다.
 
 ## Source Payload 상태 전이
 
 ```mermaid
 stateDiagram-v2
     [*] --> RECEIVED: 원본 저장 완료
-    RECEIVED --> PROCESSING: Airflow가 process API 호출
+    RECEIVED --> PROCESSING: backend worker가 DB claim
     PROCESSING --> PROCESSED: 모든 item 정규화 성공
     PROCESSING --> PARTIALLY_PROCESSED: 일부 item 실패, 정상 item 저장
     PROCESSING --> RETRY_WAIT: 재시도 가능한 시스템 오류
     PROCESSING --> FAILED: 재시도 한도 초과 또는 치명 오류
-    RETRY_WAIT --> PROCESSING: 재처리 요청
+    RETRY_WAIT --> PROCESSING: recovery 재선점
     PARTIALLY_PROCESSED --> PROCESSED: 실패 item 재처리 성공
     FAILED --> RECEIVED: 재처리 요청
 ```
@@ -521,7 +499,7 @@ Backend ingest API는 같은 요청이 여러 번 와도 안전해야 한다.
 
 - 나라장터 공고 목록 수집 DAG
 - backend ingest API 호출
-- backend process API 호출
+- backend readiness API 확인
 - source payload 원본 저장
 - 공고 기본 정보 정규화
 - source payload 상태 관리

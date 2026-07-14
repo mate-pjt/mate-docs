@@ -36,6 +36,21 @@ agent는 시작할 때 다음 순서로 확인한다.
 4. `git status --short`, `git diff --stat`, `git diff --name-only`로 실제 변경 범위를 확인한다.
 5. 위 정보가 충돌하거나 부족할 때만 Linear description, full diff, LLM Wiki 긴 문서를 연다.
 
+## Implementation Plan Metadata
+
+새 계획서는 다음 세 값을 정확히 사용한다.
+
+```yaml
+status: draft | approved
+readiness: ready | blocked
+active_track: MAT-xx-short-name
+```
+
+- implement workflow는 `status: approved`와 `readiness: ready`가 모두 맞을 때만 시작한다.
+- `status: approved`여도 선행 작업이 남아 `readiness: blocked`라면 구현하지 않는다.
+- 기존 계획서의 `phase: approved`, `phase: blocked-*`는 전환 기간에만 launcher가 호환한다. 새 계획서의 준비 상태에는 `phase`를 사용하지 않는다.
+- workflow 승인 기록은 현재 `active_track`, workflow 종류, 승인 label이 모두 일치할 때만 유효하다.
+
 ## Track Mismatch 처리
 
 `implementation_plan.md`, Linear issue, branch, git diff가 서로 다른 작업을 가리키면 세부 파일을 더 열기 전에 context mismatch로 보고한다.
@@ -67,3 +82,4 @@ PR을 만들 때 완료되는 child issue만 `Fixes MAT-xx`로 연결한다. par
 - 큰 문서는 필요한 섹션만 연다.
 - `git diff` 전체보다 `git diff --stat`, `git diff --name-only`, path-scoped diff를 먼저 사용한다.
 - Linear issue full fetch는 새 track 시작 또는 정보 부족 시에만 한다.
+- launcher 계약 변경 후에는 각 저장소의 `.agents/bin/workflow-self-test`를 실행한다.

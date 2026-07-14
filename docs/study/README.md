@@ -67,3 +67,4 @@ study 문서는 짧은 요약이 아니라 깊은 이해를 위한 글이어야 
 - [jOOQ와 JDBC Driver](backend/jooq-and-jdbc-driver.md)
 - [Testcontainers 작동 원리](backend/testcontainers.md)
 - [구조화 로깅과 MDC](backend/structured-logging-mdc.md)
+- [여러 서버가 같은 작업을 처리하지 않게 만드는 DB 선점과 복구](backend/database-work-claim-and-recovery.md)

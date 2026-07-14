@@ -120,7 +120,7 @@ parent issue는 child가 모두 끝났더라도 자동으로 닫지 않는다. D
 - Linear issue와 실제 git diff를 보고 테스트 범위를 독립적으로 판단한다.
 - 시작 시 issue를 `In Progress`로 유지한다.
 - 구현 agent의 설명을 정답으로 사용하지 않는다.
-- production code, 기존 테스트, 도메인 규칙, 실패 가능성을 보고 테스트 매트릭스를 제안한다.
+- 승인된 도메인 규칙, ADR, API 계약, 인수 조건을 기대 결과의 기준으로 삼고 production code와 기존 테스트는 검증 대상으로 분석한다.
 - 완료 시 final response에 추가/변경된 테스트, 검증 결과, 남은 공백, 다음 권장 workflow를 짧게 남긴다.
 - 필요한 경우 Linear에는 "테스트 완료, 리뷰 대기" 또는 "테스트 blocked" 정도만 남긴다.
 

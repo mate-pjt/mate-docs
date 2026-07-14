@@ -27,11 +27,11 @@ Airflow가 나라장터 API 호출
 - `bid_notice_source_payloads` 1행
 - `payload_json`에 원본 전체 보존
 
-이후 Airflow가 backend의 source payload process API를 명시적으로 호출하고, backend가 원본을 파싱해 `bid_notices` 등 도메인 테이블로 정규화한다.
+backend는 공통 처리 Job과 도메인별 원본을 하나의 트랜잭션에서 저장한다. commit 이후 backend 비동기 worker가 원본을 파싱해 `bid_notices` 등 도메인 테이블로 정규화한다.
 
-원본 저장 API는 원본을 안전하게 보존하고 식별자를 반환하는 책임만 가진다. 정규화 실행은 별도 내부 API 호출로 분리한다.
+Airflow는 정규화 process API를 직접 호출하지 않는다. readiness API로 backend 처리 상태를 확인한 뒤 operation complete를 호출한다.
 
-단, 일부 source payload는 구현 단계에 따라 ingest 요청 안에서 원본 저장과 정규화를 함께 수행할 수 있다. 이 경우에도 원칙은 같다. Airflow는 원본 API 호출과 작업 순서를 관리하고, backend는 원본 보존과 도메인 정규화를 담당한다.
+원본 JSON은 API 종류별 테이블에 보존하고, 선점·재시도·복구 상태는 공통 processing Job에서 관리한다. 상세 구조는 [나라장터 원본 처리 Job 아키텍처](nara-source-payload-processing-jobs.md)를 따른다.
 
 ## 상태
 
@@ -40,7 +40,7 @@ Airflow가 나라장터 API 호출
 - `RETRY_WAIT`: 일시적 시스템 오류로 재시도 대기
 - `PROCESSED`: 모든 item 정상 반영
 - `PARTIALLY_PROCESSED`: 일부 item은 반영 실패했지만 정상 item은 반영
-- `FAILED`: 시스템/DB/코드 오류 등으로 payload 처리 전체 실패
+- `FAILED`: 정상 반영 item이 없거나 제한된 시스템 오류 재시도를 모두 소진한 상태
 
 `PROCESSED_WITH_ERRORS`는 예전 일반 공고 source payload에서 쓰던 이름이다. 새 구현과 문서에서는 같은 의미를 `PARTIALLY_PROCESSED`로 표현한다.
 
@@ -51,9 +51,12 @@ Airflow가 나라장터 API 호출
 - 필수 원본키 누락, 형식 오류: 해당 item만 실패 처리
 - 정상 item: 저장
 - 일부 실패가 있으면 payload 상태는 `PARTIALLY_PROCESSED`
-- DB 연결 실패, SQL 오류, 코드 오류: transaction rollback 후 `FAILED`
+- DB 연결 실패, lock timeout 등 일시적 오류: transaction rollback 후 제한된 횟수만 재시도
+- 최대 재시도 소진 또는 정상 반영 item 0건: `FAILED`
 
 예를 들어 한 페이지에 100건이 있고 99건은 정상, 1건만 필수키가 없다면 정상 99건은 저장한다. 실패한 1건은 실패 item으로 기록하고 payload 상태를 `PARTIALLY_PROCESSED`로 둔다.
+
+WINDOW 응답에는 이번 collection run 범위 밖 item이 포함될 수 있다. 범위 밖 item은 성공이나 실패가 아니라 `excluded_item_count`로 기록한다. item 분류가 끝난 terminal 처리 결과는 `성공 + 실패 + 제외 = 원문 item 수`를 만족해야 한다.
 
 반대로 JSON envelope 자체가 깨졌거나 DB 오류 때문에 transaction을 보장할 수 없으면 정상 item을 따로 살리지 않고 `FAILED`로 둔다.
 
@@ -86,6 +89,8 @@ backend는 "받은 원본 JSON을 어떻게 Mate 도메인으로 해석하고 �
 | 원본 JSON 보존 | 요청 | 담당 |
 | 도메인 정규화 | 하지 않음 | 담당 |
 | 실패 item 기록 | 하지 않음 | 담당 |
-| task 재시도/백필/수동 실행 흐름 | 담당 | 내부 API 제공 |
+| 나라장터 호출 재시도/백필/수동 실행 흐름 | 담당 | 내부 API 제공 |
+| 저장된 원본 정규화 재시도/복구 | 상태 확인 | 담당 |
+| 정규화 readiness 확인 | 호출 | 상태 집계 제공 |
 
 이 경계를 유지해야 공고 목록, 면허제한, 참가가능지역, 기초금액, 첨부파일 수집이 같은 방식으로 확장된다.

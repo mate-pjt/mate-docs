@@ -24,9 +24,10 @@ Mate의 1차 목표는 시공업체가 자기 회사 조건에 맞는 나라장�
 flowchart LR
     A["나라장터 API"] --> B["mate-pipelines<br/>Airflow DAG"]
     B --> C["mate-backend<br/>Source Payload Ingest API"]
-    C --> D["raw source payload 저장"]
-    B --> E["mate-backend<br/>Source Payload Process API"]
-    D --> E
+    C --> D["processing Job + raw source payload 저장"]
+    D --> E["backend 비동기 정규화"]
+    B --> R["readiness 확인"]
+    E --> R
     E --> F["공고/업종/지역/자격조건 테이블"]
     F --> G["추천 API"]
 ```
@@ -37,7 +38,7 @@ Mate는 나라장터 원본 데이터를 바로 추천 API에서 사용하지 �
 
 먼저 원본을 보존하고, 그 다음 추천에 필요한 값만 도메인 테이블과 검색 색인으로 정리한다.
 
-원본 저장과 정규화 실행은 분리한다. Airflow는 source payload를 저장한 뒤, 별도 task에서 backend process API를 호출해 정규화 단계를 명시적으로 진행시킨다.
+원본 저장과 정규화 실행은 분리한다. Airflow는 source payload를 전달하고, backend는 commit 이후 공통 processing Job을 비동기로 처리한다. Airflow는 readiness를 확인한 뒤 operation complete를 호출한다.
 
 ```mermaid
 flowchart TD
