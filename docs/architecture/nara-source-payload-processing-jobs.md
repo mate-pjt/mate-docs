@@ -9,7 +9,7 @@
 - 장애 복구가 궁금하면 `실패와 복구`를 읽는다.
 - PostgreSQL 내부 동작까지 공부하려면 [DB 기반 작업 선점과 복구](../study/backend/database-work-claim-and-recovery.md)를 읽는다.
 
-이 문서는 목표 아키텍처를 정의한다. 참가가능지역을 첫 적용 대상으로 삼고, 일반 공고·면허제한·업종·기초금액은 같은 구조로 순차 이전한다.
+공고 목록, 면허제한과 참가가능지역은 이 구조를 공통 처리 기준으로 사용한다. 업종, 기초금액, 첨부파일과 AI 분석도 같은 원칙으로 확장한다.
 
 ## 우리가 해결하려는 문제
 
@@ -71,6 +71,8 @@ industry_source_payloads
 - window 수집인지 단건 repair인지
 - 해당 API에서만 필요한 원본 식별자
 
+처리 상태, 처리권, 재시도 횟수와 처리 결과 건수는 원본 테이블에 중복 저장하지 않는다. 원본은 증거를, 공통 Job은 실행 상태를 소유한다.
+
 ### 3. 정규화 결과는 서비스 데이터다
 
 사용자 조회, 필터, 추천은 원본 JSON을 직접 읽지 않는다.
@@ -88,7 +90,11 @@ industries
 erDiagram
     NARA_COLLECTION_RUNS ||--o{ NARA_COLLECTION_RUN_OPERATIONS : contains
     NARA_COLLECTION_RUNS ||--o{ NARA_SOURCE_PAYLOAD_PROCESSING_JOBS : groups
-    NARA_SOURCE_PAYLOAD_PROCESSING_JOBS ||--|| PARTICIPATION_REGION_SOURCE_PAYLOADS : controls
+    NARA_SOURCE_PAYLOAD_PROCESSING_JOBS ||--o| BID_NOTICE_SOURCE_PAYLOADS : controls
+    NARA_SOURCE_PAYLOAD_PROCESSING_JOBS ||--o| LICENSE_LIMIT_SOURCE_PAYLOADS : controls
+    NARA_SOURCE_PAYLOAD_PROCESSING_JOBS ||--o| PARTICIPATION_REGION_SOURCE_PAYLOADS : controls
+    BID_NOTICE_SOURCE_PAYLOADS ||--o{ BID_NOTICES : produces
+    LICENSE_LIMIT_SOURCE_PAYLOADS ||--o{ LICENSE_LIMIT_GROUPS : produces
     PARTICIPATION_REGION_SOURCE_PAYLOADS ||--o{ BID_NOTICE_PARTICIPATION_REGIONS : produces
     PARTICIPATION_REGION_SOURCE_PAYLOADS ||--o{ PARTICIPATION_REGION_FAILURES : records
 ```
@@ -251,6 +257,8 @@ FAILED > 0
 
 `PARTIALLY_PROCESSED`는 정상 결과와 실패 원본을 모두 보존한 terminal 상태다. Airflow는 완료할 수 있지만 운영 지표에는 부분 실패 수를 남긴다.
 
+원본 저장 HTTP 응답은 정규화 완료를 뜻하지 않는다. Job과 원본이 안전하게 접수됐다는 뜻이며, Airflow는 readiness 결과로 비동기 처리 완료 여부를 판단한다.
+
 ## 여러 서버가 같은 Job을 잡을 때
 
 서버 A와 B가 동시에 같은 Job을 실행기에 제출할 수 있다. 애플리케이션 메모리 lock은 서버를 넘을 수 없으므로 정확성은 DB가 보장한다.
@@ -283,7 +291,9 @@ A는 자신의 token `aaa`가 현재 Job의 token과 다르므로 결과를 쓸 
 
 - 전부 정상: `PROCESSED`
 - 정상과 오류 혼합: `PARTIALLY_PROCESSED`
-- 정상 반영 0건: `FAILED`
+- item 또는 페이지 오류가 있고 정상 반영 0건: `FAILED`
+
+나라장터가 정상적인 데이터 없음 응답을 보냈고 원본 item 수도 0건이라면 오류가 아니다. 원본 JSON은 그대로 보존하고 Job은 `PROCESSED`로 끝낸다.
 
 ### 다시 시도할 가치가 있는 오류
 
@@ -388,7 +398,7 @@ Airflow readiness
 9. 장애 복구와 부분 성공
 10. 테스트로 증명한 불변식과 운영 지표
 
-구현이 완료되면 실제 jOOQ 코드, 동시성 테스트 결과와 운영 로그 예시를 보강한다.
+운영 지표가 쌓이면 실제 처리 시간, 재시도 횟수와 대기열 포화 사례를 예시에 보강한다.
 
 ## 관련 문서
 

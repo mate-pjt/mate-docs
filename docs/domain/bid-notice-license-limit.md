@@ -336,14 +336,27 @@ bid_notice_industries 직접 저장
 
 Backend는 원본 저장과 도메인 정규화를 맡는다.
 
+| 저장 영역 | 책임 |
+|---|---|
+| 면허제한 source payload | 나라장터 요청 정보와 응답 JSON 보존 |
+| 공통 processing Job | 처리 상태, 처리권, 재시도와 성공·실패·제외 건수 관리 |
+| 제한 조건과 공고-업종 테이블 | 사용자 검색과 추천에 사용할 정규화 결과 보존 |
+
 ```text
-면허제한 source payload 저장
+공통 처리 Job + 면허제한 source payload 저장
+-> HTTP 접수 응답(RECEIVED)
+-> commit 이후 backend worker가 비동기 처리권 선점
 -> bidNtceNo + bidNtceOrd로 공고 찾기
 -> lcnsLmtNm, permsnIndstrytyList 파싱
 -> industries와 매칭
 -> 조건 모델 저장
 -> bid_notice_industries 검색 색인 갱신
+-> 조건 모델과 공통 Job 상태를 같은 짧은 트랜잭션에서 확정
 ```
+
+HTTP 성공은 면허제한 정규화 완료가 아니라 Job과 원본 JSON이 안전하게 접수됐다는 뜻이다. 처리 중 서버가 종료되면 공통 Job의 재시도·복구 흐름이 다시 실행한다. Airflow는 응답에서 정규화 결과를 기다리지 않고, readiness 조회로 해당 window의 처리가 끝났는지 확인한 뒤 operation complete를 호출한다.
+
+나라장터가 정상 데이터 없음 응답인 `resultCode=03`을 반환하면 원본은 그대로 보존한다. 이 경우 오류 없이 0건을 처리한 `PROCESSED` Job으로 끝내며, operation complete 시 이번 run의 대상 공고 가운데 면허제한 row가 없던 공고를 `NO_ROWS`로 확정한다.
 
 ## 10. 결정된 것
 
@@ -357,6 +370,7 @@ Backend는 원본 저장과 도메인 정규화를 맡는다.
 - 업종 매칭은 코드 우선이다.
 - 매칭할 수 없는 값은 원문을 보존하고 미매핑 상태로 둔다.
 - 1차 추천은 법적 참가 가능 확정이 아니라 관련 공고 후보 추천이다.
+- 원문 처리 상태, 처리권, 재시도와 완료 집계는 도메인 원문 테이블이 아니라 공통 source payload Job에서 관리한다.
 
 ## 11. 아직 남은 질문
 

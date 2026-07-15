@@ -9,12 +9,13 @@
 ```text
 Airflow가 나라장터 API 호출
 -> backend에 원본 JSON 저장 요청
--> backend가 원본 보존
--> backend가 도메인 테이블로 정규화
--> 처리 상태와 실패 item을 기록
+-> backend가 공통 Job과 원본을 함께 보존
+-> HTTP 접수 응답
+-> backend worker가 도메인 테이블로 비동기 정규화
+-> 공통 Job 상태와 실패 item을 기록
 ```
 
-상태명은 모든 source payload 계열에서 같은 의미로 사용한다. 같은 개념에 여러 이름을 쓰지 않기 위해 부분 성공 상태의 표준 용어는 `PARTIALLY_PROCESSED`로 통일한다.
+처리 Job 상태명은 모든 source payload 계열에서 같은 의미로 사용한다. 같은 개념에 여러 이름을 쓰지 않기 위해 부분 성공 상태의 표준 용어는 `PARTIALLY_PROCESSED`로 통일한다.
 
 ## 기본 구조
 
@@ -33,14 +34,16 @@ Airflow는 정규화 process API를 직접 호출하지 않는다. readiness API
 
 원본 JSON은 API 종류별 테이블에 보존하고, 선점·재시도·복구 상태는 공통 processing Job에서 관리한다. 상세 구조는 [나라장터 원본 처리 Job 아키텍처](nara-source-payload-processing-jobs.md)를 따른다.
 
+원본 테이블은 요청 정보와 응답 JSON을 보존하는 증거다. 처리 상태, token, 시도 횟수, 재시도 시각과 성공·실패·제외 건수는 공통 Job만 소유한다.
+
 ## 상태
 
-- `RECEIVED`: 원본 저장 완료
+- `RECEIVED`: Job과 원본 저장 완료
 - `PROCESSING`: 정규화 처리 중
 - `RETRY_WAIT`: 일시적 시스템 오류로 재시도 대기
-- `PROCESSED`: 모든 item 정상 반영
+- `PROCESSED`: 실패 item 없이 모든 item을 정상 반영하거나 의도적으로 제외한 상태. 정상 0건 응답도 포함
 - `PARTIALLY_PROCESSED`: 일부 item은 반영 실패했지만 정상 item은 반영
-- `FAILED`: 정상 반영 item이 없거나 제한된 시스템 오류 재시도를 모두 소진한 상태
+- `FAILED`: item 또는 페이지 오류로 정상 반영 item이 없거나, 제한된 시스템 오류 재시도를 모두 소진한 상태
 
 `PROCESSED_WITH_ERRORS`는 예전 일반 공고 source payload에서 쓰던 이름이다. 새 구현과 문서에서는 같은 의미를 `PARTIALLY_PROCESSED`로 표현한다.
 
@@ -50,15 +53,17 @@ Airflow는 정규화 process API를 직접 호출하지 않는다. readiness API
 
 - 필수 원본키 누락, 형식 오류: 해당 item만 실패 처리
 - 정상 item: 저장
-- 일부 실패가 있으면 payload 상태는 `PARTIALLY_PROCESSED`
+- 일부 실패가 있으면 Job 상태는 `PARTIALLY_PROCESSED`
 - DB 연결 실패, lock timeout 등 일시적 오류: transaction rollback 후 제한된 횟수만 재시도
-- 최대 재시도 소진 또는 정상 반영 item 0건: `FAILED`
+- 최대 재시도 소진 또는 오류가 발생한 페이지에서 정상 반영 item 0건: `FAILED`
 
-예를 들어 한 페이지에 100건이 있고 99건은 정상, 1건만 필수키가 없다면 정상 99건은 저장한다. 실패한 1건은 실패 item으로 기록하고 payload 상태를 `PARTIALLY_PROCESSED`로 둔다.
+예를 들어 한 페이지에 100건이 있고 99건은 정상, 1건만 필수키가 없다면 정상 99건은 저장한다. 실패한 1건은 실패 item으로 기록하고 Job 상태를 `PARTIALLY_PROCESSED`로 둔다.
 
 WINDOW 응답에는 이번 collection run 범위 밖 item이 포함될 수 있다. 범위 밖 item은 성공이나 실패가 아니라 `excluded_item_count`로 기록한다. item 분류가 끝난 terminal 처리 결과는 `성공 + 실패 + 제외 = 원문 item 수`를 만족해야 한다.
 
 반대로 JSON envelope 자체가 깨졌거나 DB 오류 때문에 transaction을 보장할 수 없으면 정상 item을 따로 살리지 않고 `FAILED`로 둔다.
+
+나라장터의 정상 데이터 없음 응답인 `resultCode=03`은 실패가 아니다. 원본 JSON을 보존하고 `item_count=0`, `succeeded_item_count=0`, `failed_item_count=0`인 `PROCESSED` Job으로 완료한다.
 
 ## 실패 item 저장
 

@@ -68,9 +68,9 @@ collection run
 | `BASE_AMOUNT` | 기초금액/예정가격 관련 정보 수집 |
 | `ATTACHMENT` | 첨부파일 수집 |
 
-Airflow는 각 operation의 모든 page 수집이 끝나면 backend에 `operation complete`를 호출한다.
+Airflow는 각 operation의 모든 page 원본을 backend에 전달한 뒤 비동기 처리 상태를 확인한다. 모든 Job이 terminal 상태이고 전체 실패 Job이 없을 때 `operation complete`를 호출한다.
 
-`operation complete`는 "이 원천 API 작업의 모든 page를 끝까지 조회했다"는 선언이다.
+`operation complete`는 "이 원천 API 작업의 모든 page를 끝까지 조회했고 backend 처리 결과도 확정됐다"는 선언이다.
 
 ## 흐름
 
@@ -85,12 +85,16 @@ sequenceDiagram
     A->>B: collection run 생성
     A->>N: 공고 목록 API window 조회
     A->>B: 공고 목록 원문 JSON 저장 요청
-    B->>B: 공고 기본 정보 정규화
+    B-->>A: 원본과 공통 Job 접수
+    B->>B: worker가 공고 기본 정보 비동기 정규화
+    A->>B: BID_NOTICE_LIST readiness 확인
     A->>B: BID_NOTICE_LIST operation complete
 
     A->>N: 면허제한 API 같은 window 조회
     A->>B: 면허제한 원문 JSON 저장 요청
-    B->>B: 면허제한 정규화 + 공고-업종 색인
+    B-->>A: 원본과 공통 Job 접수
+    B->>B: worker가 면허제한과 공고-업종 색인 비동기 정규화
+    A->>B: LICENSE_LIMIT readiness 확인
     A->>B: LICENSE_LIMIT operation complete
     B->>B: row 없는 공고를 NO_ROWS로 확정
 ```
@@ -100,7 +104,8 @@ sequenceDiagram
 | 구분 | 의미 |
 |---|---|
 | 원문 JSON 저장 | 특정 API page 응답을 backend에 보존했다는 뜻 |
-| operation complete | 해당 operation의 모든 page 수집이 끝났다는 뜻 |
+| readiness 확인 | 전달한 모든 page의 backend 처리가 끝났는지 확인하는 단계 |
+| operation complete | 모든 page 수집과 backend 처리가 끝났다는 선언 |
 
 원문 JSON 저장만으로는 "응답에 없던 공고"를 판단할 수 없다.
 
@@ -144,7 +149,7 @@ PARTICIPATION_REGION complete  -> 공고 0건이면 원문 없이 완료 가능
 모든 operation complete        -> collection run COMPLETED
 ```
 
-공고 0건인 run에서 기존 DAG나 운영 실수로 보강 payload가 생성됐더라도, 그 payload 상태는 원문 이력으로 보존하되 대상 공고가 없는 operation의 성공을 막지 않는다.
+공고 0건인 run에서 기존 DAG나 운영 실수로 보강 payload가 생성됐더라도 원본 JSON은 이력으로 보존한다. 처리 상태는 공통 Job에 남기되, 대상 공고가 없는 operation의 성공을 막지 않는다.
 
 ## 예시
 
@@ -240,15 +245,7 @@ backend를 통해 저장해야 DB 스키마 소유권, 도메인 정규화 규�
 
 ## 적용 범위
 
-이 패턴은 먼저 면허제한에 적용한다.
-
-그 다음 같은 방식으로 확장한다.
-
-- 참가가능지역
-- 기초금액
-- 첨부파일 메타데이터
-- 첨부파일 다운로드
-- AI 파싱 결과 적재
+공고 목록, 면허제한과 참가가능지역은 같은 collection run, 공통 Job과 readiness 원칙을 사용한다. 기초금액, 첨부파일 메타데이터·다운로드와 AI 파싱 결과도 이 패턴으로 확장한다.
 
 각 operation의 세부 도메인 해석은 별도 domain 문서에서 다룬다.
 
