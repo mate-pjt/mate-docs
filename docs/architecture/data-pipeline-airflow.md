@@ -73,9 +73,8 @@ window 기반 보강 수집에서는 여기에 `collection run`과 `operation co
 
 ```mermaid
 flowchart TD
-    A["daily_nara_bid_sync<br/>나라장터 공고 정기 수집 DAG"] --> B["collect_bid_notice_list<br/>공고 목록 페이지 수집"]
-    B --> C["send_source_payload<br/>backend ingest API 호출"]
-    C --> D["store_source_payload<br/>Job + 원본 JSON 저장"]
+    A["daily_nara_bid_sync<br/>나라장터 공고 정기 수집 DAG"] --> B["sync_bid_notice_page<br/>페이지 수집 + backend 전달"]
+    B --> D["store_source_payload<br/>Job + 원본 JSON 저장"]
     D --> E["wait_bid_notice_ready<br/>backend readiness 확인"]
     D --> N["backend 비동기 정규화<br/>공고 기본 정보 정규화"]
     N --> E
@@ -90,13 +89,14 @@ DAG는 "나라장터 공고 데이터를 주기적으로 수집하고, 추천에
 
 | Task | 쉬운 설명 | 주 책임 |
 |---|---|---|
-| `collect_bid_notice_list` | 나라장터에서 새 공고 목록을 가져온다 | Airflow |
-| `send_source_payload` | 가져온 원본 응답을 backend에 전달한다 | Airflow |
+| `sync_bid_notice_page` | 나라장터에서 한 페이지를 가져와 같은 Task 안에서 backend에 전달한다 | Airflow |
 | `store_source_payload` | processing Job과 원본 JSON을 중복 없이 저장한다 | Backend |
 | `wait_bid_notice_ready` | backend 비동기 정규화가 끝났는지 확인한다 | Airflow + Backend |
 | `upsert_search_indexes` | 업종/지역/금액/마감일 등 추천 필터용 데이터를 갱신한다 | Backend |
 
 Airflow task 이름은 기술적인 이름이지만, 실제 의미는 "외부 데이터를 가져오고, backend가 처리할 단계를 명시적으로 진행시키는 것"이다.
+
+페이지 원문은 `sync_bid_notice_page`의 실행 메모리에만 잠시 존재한다. 첫 페이지는 나머지 페이지 수를 계산하기 위한 `pageNo`, `totalCount`만 XCom에 남기고, 나머지 mapped 페이지 Task는 값을 반환하지 않는다. 따라서 Airflow metadata DB에는 업무 원문이 복제되지 않으며, 원문 보존 책임은 backend에만 남는다.
 
 ## 보강 API 수집 메모
 
