@@ -9,7 +9,7 @@
 - 장애 복구가 궁금하면 `실패와 복구`를 읽는다.
 - PostgreSQL 내부 동작까지 공부하려면 [DB 기반 작업 선점과 복구](../study/backend/database-work-claim-and-recovery.md)를 읽는다.
 
-공고 목록, 면허제한과 참가가능지역은 이 구조를 공통 처리 기준으로 사용한다. 업종, 기초금액, 첨부파일과 AI 분석도 같은 원칙으로 확장한다.
+공고 목록, 면허제한, 참가가능지역과 기초금액/A 원문은 이 구조를 공통 처리 기준으로 사용한다. 업종, 첨부파일과 AI 분석도 같은 원칙으로 확장한다.
 
 ## 우리가 해결하려는 문제
 
@@ -58,8 +58,9 @@ API 성격에 맞는 원본 테이블을 각각 유지한다.
 bid_notice_source_payloads
 bid_notice_license_limit_source_payloads
 bid_notice_participation_region_source_payloads
+bid_notice_base_amount_source_payloads
 industry_source_payloads
-향후 base_amount_source_payloads 등
+향후 attachment_source_payloads 등
 ```
 
 원본 테이블은 다음을 보존한다.
@@ -81,6 +82,9 @@ industry_source_payloads
 bid_notices
 bid_notice_license_limit_groups
 bid_notice_participation_regions
+bid_notice_base_amounts
+bid_notice_a_values
+bid_notice_a_value_components
 industries
 ```
 
@@ -93,10 +97,14 @@ erDiagram
     NARA_SOURCE_PAYLOAD_PROCESSING_JOBS ||--o| BID_NOTICE_SOURCE_PAYLOADS : controls
     NARA_SOURCE_PAYLOAD_PROCESSING_JOBS ||--o| LICENSE_LIMIT_SOURCE_PAYLOADS : controls
     NARA_SOURCE_PAYLOAD_PROCESSING_JOBS ||--o| PARTICIPATION_REGION_SOURCE_PAYLOADS : controls
+    NARA_SOURCE_PAYLOAD_PROCESSING_JOBS ||--o| BASE_AMOUNT_SOURCE_PAYLOADS : controls
     BID_NOTICE_SOURCE_PAYLOADS ||--o{ BID_NOTICES : produces
     LICENSE_LIMIT_SOURCE_PAYLOADS ||--o{ LICENSE_LIMIT_GROUPS : produces
     PARTICIPATION_REGION_SOURCE_PAYLOADS ||--o{ BID_NOTICE_PARTICIPATION_REGIONS : produces
     PARTICIPATION_REGION_SOURCE_PAYLOADS ||--o{ PARTICIPATION_REGION_FAILURES : records
+    BASE_AMOUNT_SOURCE_PAYLOADS ||--o{ BID_NOTICE_BASE_AMOUNTS : updates
+    BASE_AMOUNT_SOURCE_PAYLOADS ||--o{ BID_NOTICE_A_VALUES : updates
+    BASE_AMOUNT_SOURCE_PAYLOADS ||--o{ BID_NOTICE_A_VALUE_COMPONENTS : produces
 ```
 
 ## 실제 데이터로 보는 분리
@@ -220,7 +228,7 @@ worker는 `payload_type`에 맞는 처리기를 선택한다. 처리기는 `proc
 ```text
 원본 조회
 JSON 파싱
-collection run 대상 공고 필터링
+payload 종류에 맞는 공고 연결 범위 적용
 지역명 매칭 등 도메인 계산
 저장할 정상 결과와 실패 목록 준비
 ```
@@ -244,6 +252,12 @@ COMMIT
 
 Airflow는 backend readiness API를 일정 간격으로 확인한다.
 
+```http
+GET /internal/v1/nara/collection-runs/{collectionRunId}/operations/{operation}/readiness
+```
+
+`BID_NOTICE_LIST`, `LICENSE_LIMIT`, `PARTICIPATION_REGION`, `BASE_AMOUNT`는 같은 응답 계약을 사용한다. 응답에는 원문 요청 수, 처리 중·성공·부분 성공·전체 실패 요청 수, 전체 item 수, 실패 item 수와 `readyToComplete`가 포함된다. `readyToComplete`는 성공 여부가 아니라 모든 비동기 처리가 끝나 최종 판단이 가능한지를 뜻한다.
+
 ```text
 RECEIVED + PROCESSING + RETRY_WAIT > 0
 -> 아직 기다림
@@ -255,9 +269,29 @@ FAILED > 0
 -> DAG 실패, 운영 복구 대상
 ```
 
+모든 Job이 terminal이면 전체 실패 Job이 있어도 `readyToComplete=true`일 수 있다. Airflow는 `pendingPayloadCount`와 `failedPayloadCount`를 함께 보고 대기·실패·완료를 구분한다. readiness 조회는 상태를 바꾸지 않는 snapshot이며, 실제 operation complete는 transaction 안에서 상태를 다시 검사한다.
+
 `PARTIALLY_PROCESSED`는 정상 결과와 실패 원본을 모두 보존한 terminal 상태다. Airflow는 완료할 수 있지만 운영 지표에는 부분 실패 수를 남긴다.
 
 원본 저장 HTTP 응답은 정규화 완료를 뜻하지 않는다. Job과 원본이 안전하게 접수됐다는 뜻이며, Airflow는 readiness 결과로 비동기 처리 완료 여부를 판단한다.
+
+## 도메인마다 다른 공고 연결 범위
+
+공통 Job을 사용한다고 모든 payload가 같은 공고 범위를 사용하지는 않는다.
+
+```text
+LICENSE_LIMIT / PARTICIPATION_REGION
+-> 현재 Collection Run의 기준 공고만 정규화
+
+BASE_AMOUNT / A_VALUE
+-> bidNtceNo + bidNtceOrd로 전체 활성 공고에서 연결
+```
+
+기초금액은 공고보다 늦게 공개되어 다른 수집 실행에서 발견되거나, 과거 공고를 단건 재확인해서 채울 수 있다. 현재 Run 공고로 제한하면 정상 응답을 범위 밖으로 버리게 된다.
+
+기초금액에서도 `collectionRunId`를 제거하지 않는다. 어떤 실행에서 원문과 Job이 생겼는지 추적하고 BASE_AMOUNT readiness와 operation complete를 집계하는 데 사용한다. 공고 연결 범위와 실행 추적 범위를 분리한 것이다.
+
+기초금액의 공개 상태와 A 정보 획득 상태는 공통 Job 상태에 넣지 않는다. Job은 "이번 원문을 처리했는가"를, 공고별 상태는 "공식 값이 공개되고 완전한가"를 나타낸다. 자세한 내용은 [기초금액 비동기 처리와 운영 흐름](base-amount-processing.md)에서 다룬다.
 
 ## 여러 서버가 같은 Job을 잡을 때
 
@@ -407,3 +441,5 @@ Airflow readiness
 - [Source Payload 부분 성공 결정](../decisions/ADR-0003-source-payload-partial-success.md)
 - [DB 기반 작업 선점과 복구](../study/backend/database-work-claim-and-recovery.md)
 - [Source Payload 기능 해설](../features/backend/source-payload-normalization.md)
+- [공고 기초금액과 A값 도메인](../domain/bid-notice-base-amount.md)
+- [기초금액 비동기 처리와 운영 흐름](base-amount-processing.md)

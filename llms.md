@@ -12,12 +12,14 @@
 - [참가가능지역과 지역 이력 도메인](docs/domain/participation-region.md)
 - [업종 마스터 도메인](docs/domain/industry-master.md)
 - [공고 면허제한 도메인](docs/domain/bid-notice-license-limit.md)
+- [공고 기초금액과 A값 도메인](docs/domain/bid-notice-base-amount.md)
 - [업체 정보와 외부 데이터](docs/domain/company-profile-data.md)
 - [Repo 구조와 역할](docs/architecture/repo-structure.md)
 - [Airflow 데이터 파이프라인](docs/architecture/data-pipeline-airflow.md)
 - [Backend jOOQ 정책](docs/architecture/backend-jooq.md)
 - [Source Payload 정책](docs/architecture/source-payload-policy.md)
 - [나라장터 원본 처리 Job 아키텍처](docs/architecture/nara-source-payload-processing-jobs.md)
+- [기초금액 비동기 처리와 운영 흐름](docs/architecture/base-amount-processing.md)
 - [Linear 작업 관리 정책](docs/architecture/linear-work-tracking.md)
 - [LLM Wiki 운영체계](docs/architecture/llm-wiki-operating-system.md)
 - [Context Budget Policy](docs/architecture/context-budget-policy.md)
@@ -36,6 +38,7 @@
 - [ADR-0004 Source Payload 상태명 통일](docs/decisions/ADR-0004-source-payload-status-language.md)
 - [ADR-0005 Window 기반 보강 수집과 Collection Run 사용](docs/decisions/ADR-0005-window-collection-run-pattern.md)
 - [ADR-0006 Backend 비동기 Source Payload 처리 Job 사용](docs/decisions/ADR-0006-backend-owned-async-source-payload-processing.md)
+- [ADR-0007 A 구성항목 정의를 테이블과 승인 절차로 관리](docs/decisions/ADR-0007-a-value-component-governance.md)
 
 ## 현재 작업 상태
 
