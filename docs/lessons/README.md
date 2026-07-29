@@ -20,6 +20,7 @@
 
 ## 현재 lessons
 
+- [Airflow zero-length dynamic mapping과 trigger rule](airflow-zero-length-mapping-trigger-rule.md)
 - [Long Transaction 알림 설계 메모](long-transaction-notification.md)
 - [Use Case 시간 경계 원칙](usecase-time-boundary.md)
 - [Service와 Mapper 확장 함수 경계](service-extension-mapper-boundary.md)
