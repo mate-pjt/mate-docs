@@ -65,10 +65,9 @@ LLM Wiki에는 Linear issue를 이해하는 데 필요한 도메인/아키텍처
 
 ## 기록 원칙
 
-- 실행 로그는 남기지 않는다.
-- Git commit, PR, final response로 충분한 내용은 wiki에 중복 기록하지 않는다.
-- 반복해서 참조할 도메인 지식, 설계 이유, 운영 정책은 wiki에 남긴다.
-- 현재 큰 작업의 slice별 진행 상태는 Linear에 남긴다.
-- 작업 중 같은 혼동, 장애, 설계 논점이 반복될 가능성이 있으면 `docs/lessons` 또는 `docs/decisions`로 승격한다.
-- 기능의 목적, 요구사항 해석, 핵심 설계, 테스트 전략, 운영 고려는 `docs/features`에 남긴다.
-- 개인 학습, 면접 설명, 블로그 초안이 될 기술 개념은 `docs/study`에 남긴다.
+- Linear는 PR slice의 현재 상태와 다음 행동을 기록한다.
+- Git commit과 PR은 실제 변경, 검증 결과, review finding 처리 근거를 기록한다.
+- LLM Wiki는 반복해서 참조할 도메인 지식, 설계 이유, 운영 정책을 기록한다.
+- 같은 혼동이나 실패가 반복되거나 보안·데이터 손상 위험이 드러나면 `docs/lessons`에서 workflow rule 또는 eval 후보로 승격한다.
+- `docs/features`는 기능 목적, 요구사항 해석, 핵심 설계, 테스트 전략, 운영 고려를 담는다.
+- `docs/study`는 개인 학습, 면접 설명, 블로그 초안이 될 기술 개념을 담는다.

@@ -1,208 +1,162 @@
 # Linear 작업 관리 정책
 
-## Agent Quick Route
+## 핵심 계약
 
-- 새 작업 구조를 만들 때: `작업 계층`, `Cycle과 마감`, `Workflow 상태 전환`의 Design 항목을 읽는다.
-- 다음 작업을 찾을 때: `Status 정책`, `작업 선택 순서`를 읽는다.
-- 단계가 바뀔 때: `Workflow 상태 전환`을 읽는다.
-- PR을 만들 때: `Branch와 PR 연결`을 읽는다.
-
-## 목적
-
-Linear는 Mate의 현재 작업과 다음 행동을 공유하는 상태판이다.
+Linear child issue는 PR slice를 표현한다.
 
 ```text
-Linear                 = 지금 무엇을 언제 어떤 순서로 하는가
-implementation_plan.md = 현재 issue에서 합의한 구현 내용
-Git diff / PR           = 실제로 무엇이 바뀌었는가
-LLM Wiki               = 나중에도 다시 사용할 도메인·아키텍처 지식
+1 child issue
+= 1 repository
+= 1 worktree
+= 1 branch
+= 1 issue-specific implementation plan
+= 1 PR
 ```
 
-같은 내용을 여러 곳에 반복해서 기록하지 않는다.
+PR slice는 독립적으로 merge, test, review, revert 가능한 최소 기능 완성 단위다. 구현 안의 coding step은 더 작게 나눌 수 있으며 하나의 PR slice 안에서 함께 완성한다.
 
 ## 작업 계층
 
-Mate는 다음 세 단계로 관리한다.
-
 ```text
-Project
-  -> 큰 제품 목표
-
-Parent issue
-  -> 여러 저장소나 여러 실행 작업이 함께 완성하는 기능
-
-Child issue
-  -> 한 저장소에서 구현·테스트·리뷰·PR까지 끝낼 수 있는 작업
+Project      제품 목표
+  Parent     여러 PR slice가 함께 완성하는 capability
+    Child    한 저장소에서 PR까지 완료하는 merge-safe slice
 ```
 
-예:
+Design/orchestrator는 parent의 승인된 설계를 child PR slice로 나눈다. 각 child는 단독 merge 시 main을 정상 상태로 유지하고, 후속 child와 호환되는 경계를 제공한다.
 
-```text
-Project: Mate MVP - 공고 추천 1차
-  Parent: 기초금액 수집 및 정규화
-    Child: backend 원문 접수·비동기 처리·조회 모델
-    Child: pipelines 나라장터 기초금액 window 수집
+## Child issue 필수 필드
+
+모든 실행 child issue 본문은 아래 필드를 사용한다.
+
+```md
+## Goal
+
+## done_when
+
+## non_goals
+
+## allowed_files
+
+## risk_checks
+
+## validation_commands
 ```
 
-실행 workflow가 직접 집는 단위는 child issue다. 큰 parent issue는 child 진행 상황을 묶어 보는 용도이며, 모든 child와 완료 조건을 확인한 뒤 사용자 승인으로 닫는다.
+- `done_when`: 사용자에게 전달되는 결과와 완료 판단
+- `non_goals`: 후속 PR slice가 소유하는 범위
+- `allowed_files`: 수정 가능한 파일 또는 디렉터리 경계
+- `risk_checks`: 이번 변경에서 문제가 생기기 쉬운 지점
+- `validation_commands`: implement focused validation, test matrix, inspect full QC 명령
 
-## Cycle과 마감
+위험 체크는 변경에 맞춰 아래 항목을 선택한다.
 
-Cycle은 "이번 기간에 실제로 집어 실행할 수 있는 작업"을 묶는다.
+- scope violation과 잘못된 파일 수정
+- 외부 API 재처리와 멱등성
+- 권한·인증·secret 경계
+- migration·데이터 손상·rollback
+- timeout·retry·부분 성공·조용한 실패
+- repo 간 API·데이터 계약
 
-- 현재 Cycle에는 blocker가 없고 실제로 수행할 child issue를 넣는다.
-- blocker가 있는 child는 Cycle 밖의 `Backlog`에 둔다. 마감 약속은 due date와 dependency로 보존한다.
-- 큰 parent는 child와 진행률이 중복되므로 일반적으로 Cycle에서 제외한다.
-- due date는 실제 마감이 있을 때만 사용한다.
-- milestone은 도메인/제품 단계별 묶음에 사용하고, 작업 순서를 대신하지 않는다.
+## Cycle과 dependency
 
-Linear는 Backlog issue를 Cycle에 넣으면 Ready로 전환한다. 따라서 blocker가 모두 끝난 시점에 issue를 현재 Cycle과 `Ready`로 함께 이동한다.
+- 현재 Cycle은 바로 실행할 child issue를 담는다.
+- 선행 작업이 있는 child는 `Backlog`와 `blocked by` 관계로 표현한다.
+- parent issue는 capability 진행률을 묶으며 Cycle은 실행 child 중심으로 운영한다.
+- 실제 마감은 due date, 제품 단계는 milestone으로 표현한다.
 
 ## Status 정책
 
 ```text
-Backlog        = 미래 작업이거나 blocker가 남아 있음
-Ready          = blocker가 없고 바로 시작 가능
-In Progress    = implement 또는 test 진행 중
-In Review      = review 또는 inspect 진행 중
-Ready to Merge = QC 통과 후 PR이 생성되어 merge를 기다림
-Done           = merge 완료를 확인함
+Backlog        미래 작업 또는 blocker 대기
+Ready          바로 시작 가능한 PR slice
+In Progress    design 승인 후 pre-PR implement/test/review/inspect 진행
+In Review      PR 생성 후 clean CI와 사용자 최종 확인 진행
+Ready to Merge CI 통과와 사용자 최종 확인 완료
+Done           merge 확인 완료
 ```
 
-핵심 규칙:
+로컬 review와 inspect는 작성자 측 pre-PR 품질 단계이므로 `In Progress`를 유지한다. PR 생성이 GitHub 검토 구간의 시작점이다.
 
-- blocker가 하나라도 남아 있으면 Cycle 밖의 `Backlog`다.
-- blocker가 모두 끝나면 design/orchestrator가 현재 Cycle에 넣고 `Ready`로 올린다.
-- workflow 단계가 바뀔 때 해당 workflow가 Status를 갱신한다.
-- `Done`은 코드 작성 완료가 아니라 merge 완료를 뜻한다.
-
-## Dependency
-
-작업 순서는 제목 번호나 목록 위치가 아니라 `blocked by / blocks` 관계로 표현한다.
-
-예:
+## 전달 흐름
 
 ```text
-MAT-38 공고 목록 공통 Job 전환 ─┐
-                                ├─> MAT-36 readiness API
-MAT-39 면허제한 공통 Job 전환 ──┘
-
-MAT-36 readiness API -> MAT-11 참가가능지역 수집
-MAT-36 readiness API -> MAT-41 기초금액 backend
-MAT-41 기초금액 backend -> MAT-42 기초금액 pipelines
+설계 승인
+→ child PR slice 생성
+→ issue-specific plan 승인
+→ implement
+→ 독립 test workflow
+→ 독립 review workflow
+→ inspect / local full QC
+→ 사용자 commit·push·PR 승인
+→ PR 생성 / In Review
+→ clean CI full validation
+→ 사용자 final diff 확인 / Ready to Merge
+→ 사용자 merge / Done
 ```
 
-선행 issue가 `Done`이 되면 그 issue가 막고 있던 후속 작업을 확인하고, 남은 blocker가 없을 때만 `Ready`로 바꾼다.
+외부 review가 변경을 만들면 영향 범위의 focused validation과 해당 관점 review를 갱신한다. CI는 최종 diff를 clean environment에서 검증한다.
 
-## Repo와 작업 종류
-
-repo label은 구현 위치를 나타낸다.
-
-- `repo:mate-backend`
-- `repo:mate-pipelines`
-- `repo:mate-frontend`
-- `repo:mate-docs`
-
-`Feature`, `Improvement`, `Bug`는 작업 성격을 나타낸다. 작업 순서와 workflow 단계는 label로 표현하지 않는다.
-
-## 작업 선택 순서
-
-agent는 가장 작은 근거부터 다음 순서로 현재 issue를 찾는다.
-
-1. 사용자가 명시한 `MAT-xx`
-2. 현재 브랜치명의 `MAT-xx`
-3. `implementation_plan.md`의 `active_track`
-4. 현재 Cycle에서 현재 repo label이 붙고 `Ready`이며 blocker가 없는 child issue
-
-4번 후보가 여러 개면 다음 순서로 추천한다.
-
-1. due date가 빠른 작업
-2. priority가 높은 작업
-3. 더 많은 후속 작업을 막고 있는 선행 작업
-
-test, review, inspect는 새 작업을 고르기보다 현재 branch, 계획서, 실제 diff에서 이어받을 issue를 식별한다.
-
-## Workflow 상태 전환
+## Workflow별 상태 책임
 
 ### Design
 
-- Project와 parent/child 경계를 정한다.
-- repo별 child issue와 dependency를 만든다.
-- blocker가 없고 이번 기간에 수행할 child를 현재 Cycle에 넣는다.
-- 실제 마감이 있으면 due date를 기록한다.
-- blocker가 남은 child는 Cycle 밖의 `Backlog`, 바로 시작 가능한 child는 현재 Cycle의 `Ready`로 둔다.
-- 장기 결정은 LLM Wiki의 domain/architecture/decision 문서로 남긴다.
+- parent 목표를 merge-safe child PR slice로 나눈다.
+- child마다 필수 필드, dependency, repository, validation을 확정한다.
+- 실행 child를 `Ready`로 둔다.
 
-### Implement
+### Implement, Test, Review, Inspect
 
-- `Ready`이고 blocker가 없는 child issue 하나를 선택한다.
-- 시작 시 `In Progress`로 바꾼다.
-- 승인된 계획에 따라 작은 논리 단위로 구현한다.
-- 구현 완료 후에도 test가 남아 있으므로 `In Progress`를 유지한다.
+- 현재 branch와 diff의 child issue를 이어받는다.
+- `In Progress`를 유지한다.
+- 각 workflow의 검증 책임과 결과를 다음 단계에 전달한다.
 
-### Test
+### PR과 CI
 
-- 현재 branch, 계획서, 실제 코드 diff로 범위를 독립적으로 판단한다.
-- issue를 `In Progress`로 유지한다.
-- 승인된 도메인 규칙, ADR, API 계약과 인수 조건을 기대 결과로 사용한다.
-- 테스트 완료 후 review가 시작될 때까지 `In Progress`를 유지한다.
-
-### Review
-
-- 시작 시 `In Review`로 바꾼다.
-- 코드, 테스트, migration, 설정과 계약을 독립적으로 검토한다.
-- 수정 후에도 review/inspect 구간이므로 `In Review`를 유지한다.
-
-### Inspect
-
-- 시작 시 `In Review`로 맞춘다.
-- 필수 검증, 리뷰 finding, 변경 범위와 PR 연결을 최종 확인한다.
-- QC 통과 후 PR이 생성되면 `Ready to Merge`로 바꾼다.
-- 사용자가 merge 완료를 확인하면 `Done`으로 바꾼다.
-- 완료된 선행 issue가 막고 있던 후속 issue도 함께 확인한다.
+- PR 생성 시 `In Review`로 전환한다.
+- clean CI와 사용자 final diff 확인 완료 시 `Ready to Merge`로 전환한다.
+- merge 확인 시 `Done`으로 전환하고 열린 후속 dependency를 확인한다.
 
 ## Branch와 PR 연결
 
-브랜치명에는 child issue key를 포함한다.
+브랜치명은 child key를 포함한다.
 
 ```text
-feat/MAT-41-base-amount-processing
+feat/MAT-123-short-description
 ```
 
-PR 본문은 실제로 완료되는 child만 닫는다.
+PR 본문은 실제 완료 단위를 연결한다.
 
 ```text
-Fixes MAT-41
-Refs MAT-40
+Fixes MAT-123
+Refs MAT-100
 ```
 
-- `Fixes`: 이 PR merge로 완료되는 child issue
-- `Refs`: 관련 parent 또는 함께 참고할 issue
+- `Fixes`: merge로 완료되는 child issue
+- `Refs`: 관련 parent 또는 참고 issue
 
-## Linear 코멘트
+PR 본문은 [공통 PR 템플릿](../../templates/pull_request.md)을 따른다.
 
-정상적인 단계 이동은 Status만으로 충분하다. 코멘트는 다음 상황에만 짧게 남긴다.
+## Validation 기록
 
-- 외부 환경이나 계약 문제로 workflow가 막힘
-- 다음 담당자가 반드시 알아야 할 중요한 위험이 있음
-- PR/QC 결과를 이슈에서 바로 확인할 필요가 있음
+Child issue에는 계획된 `validation_commands`를 둔다. PR에는 실제 실행 결과와 아래 신호를 짧게 기록한다.
 
-긴 구현 로그, 전체 테스트 로그, 파일 목록, agent 사고 과정은 남기지 않는다.
+| Signal | Meaning |
+|---|---|
+| `test_pass` | 승인된 validation 통과 여부 |
+| `scope_violation` | 허용 범위 밖 변경 수 |
+| `human_intervention_count` | 자동 진행 중 사용자 판단이 필요했던 횟수 |
+| `time_to_pass` | 첫 validation부터 최종 통과까지 걸린 시간 |
 
-## Context Budget
+수치는 agent 성과 점수보다 workflow 병목과 위험 패턴을 찾는 관측값으로 사용한다.
 
-- 같은 issue description은 새 track 시작 또는 정보 부족 시에만 전체 조회한다.
-- 현재 track이 확인되면 `status`, `Cycle`, repo label, blocker만 확인한다.
-- `implementation_plan.md`는 metadata와 필요한 섹션부터 읽는다.
-- 전체 diff보다 `git diff --stat`, `git diff --name-only`, 경로별 diff를 먼저 본다.
-- LLM Wiki는 `llms.md`에서 필요한 문서 하나를 골라 읽는다.
+## 정보의 위치
 
-## 완료 점검
+```text
+Linear                 현재 상태, 범위, dependency, validation 계획
+implementation plan    승인된 설계와 PR slice 내부 구현 전략
+Git diff / PR           실제 변경, review 처리, validation 결과
+LLM Wiki               반복 사용할 도메인·아키텍처·lesson
+```
 
-workflow 종료 시 다음만 확인한다.
-
-- Linear Status가 실제 단계와 일치하는가
-- dependency가 다음 작업을 정확히 막거나 열어 주는가
-- Cycle과 due date가 현재 약속과 일치하는가
-- 장기 결정만 LLM Wiki로 승격했는가
-- PR이 child에는 `Fixes`, parent에는 `Refs`를 사용했는가
+정상 단계 이동은 Status로 표현한다. 예외적 실패, 중요한 인계, 외부 blocker는 짧은 Linear comment로 남긴다.

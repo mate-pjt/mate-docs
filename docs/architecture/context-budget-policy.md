@@ -1,177 +1,83 @@
 # Context Budget Policy
 
-Mate는 Linear, LLM Wiki, `implementation_plan.md`, git diff를 함께 사용한다. 이 구조는 강하지만, 아무 기준 없이 모두 읽으면 한 작업을 시작할 때마다 토큰을 크게 소모한다.
-
-이 문서는 agent가 필요한 맥락은 놓치지 않으면서도, 반복 조회와 과도한 문서 로딩을 줄이기 위한 운영 기준이다.
-
-> Read the smallest source that can answer the current decision. Prefer metadata, status, diff stat, targeted sections, and actual code before opening full documents.
-
-## 기본 원칙
+Mate는 현재 결정을 내리는 데 필요한 가장 작은 근거부터 읽는다.
 
 ```text
-Linear = 현재 상태판
-implementation_plan.md = 현재 track의 구현 합의
-LLM Wiki = 장기 도메인/아키텍처 기억
-git diff = 실제 변경 사실
-final response / PR description = 단계 간 인계 요약
+Linear                 현재 PR slice와 상태
+implementation plan    승인된 설계와 구현 전략
+LLM Wiki               장기 도메인·아키텍처 지식
+git diff               실제 변경
+PR                     결정, review 처리, validation evidence
 ```
 
-agent는 이 정보들을 같은 목적으로 반복해서 읽지 않는다.
-
-예를 들어 `implementation_plan.md`가 이미 현재 Linear issue와 같은 track을 가리키면, Linear issue의 긴 description을 다시 읽지 않는다.
-
-## Evidence Ladder
-
-agent는 기본적으로 아래 순서로만 맥락을 펼친다.
+## Evidence ladder
 
 ```text
 사용자 요청
--> 현재 branch / Linear key
--> Linear issue key/status/Cycle/repo label
--> implementation_plan.md metadata
--> git status --short
--> git diff --stat
--> git diff --name-only
--> targeted diff
--> full file
--> full document
+→ branch / Linear key
+→ issue status·repo·dependency
+→ plan metadata
+→ git status --short
+→ git diff --stat
+→ git diff --name-only
+→ path-scoped diff
+→ 관련 full file
+→ 관련 장기 문서
 ```
 
-위 단계에서 현재 판단을 할 수 있으면 다음 단계로 넘어가지 않는다.
+현재 판단이 완료되는 단계에서 읽기를 마친다.
 
-## Linear 사용 기준
+## Linear
 
-Linear는 작업 상태를 확인하고 필요한 전환을 남기는 도구다.
+- 새 PR slice 시작 시 child issue의 필수 필드를 읽는다.
+- 이어지는 workflow는 key, status, dependency, validation 결과를 확인한다.
+- 단계 전환은 Status, 예외적 인계는 짧은 comment로 기록한다.
 
-해야 하는 것:
+## Files and logs
 
-- issue id, status, labels, parent/child, blocked 여부 확인
-- 새 track 시작 시 issue description 1회 확인
-- 완료/전환 시 Linear status 또는 짧은 comment 업데이트
-- 필요한 경우 짧은 상태 comment 작성
+- 큰 파일은 `rg`와 필요한 line 구간으로 위치를 찾는다.
+- diff는 stat, name-only, path-scoped 순서로 펼친다.
+- 실패 로그는 실패 테스트 이름, 첫 원인, 관련 stack 구간을 우선 확인한다.
+- 성공 로그는 command와 종료 결과를 짧게 보존한다.
 
-피해야 하는 것:
+## Workflow handoff
 
-- 같은 issue description을 매 단계마다 full fetch
-- parent issue를 매번 full fetch
-- 현재 Cycle 전체를 매 단계마다 반복 조회
-- Linear 본문을 구현 명세의 원천으로 계속 사용
+각 workflow는 같은 Linear child issue를 이어받고 실제 code와 diff를 독립적으로 판단한다.
 
-권장 흐름:
+- design: 필요한 도메인 근거를 plan에 압축
+- implement: 관련 package와 existing pattern 중심
+- test: diff, 계약, risk_checks, focused validation 중심
+- review: 실제 diff, validation evidence, 책임·보안 경계 중심
+- inspect: full QC command, PR template, Linear status 중심
 
-```text
-사용자가 MAT-22를 지정함
--> Linear full fetch 생략 가능
--> implementation_plan.md active_track 확인
--> 필요한 경우 status/label만 업데이트
-```
+## 규칙 배치
 
-사용자가 issue를 지정하지 않았고 브랜치와 계획서에서도 찾지 못한 경우에만 `현재 Cycle + repo label + Ready + unblocked`로 후보를 좁힌다.
+- `AGENTS.md`: repository 전체의 안전 경계와 workflow 진입점
+- `.agents/rules`: 언어, 프레임워크, 도메인, 인프라 불변식
+- `.agents/workflows`: design, implement, test, review, inspect 단계 계약
+- `.agents/skills`: 특정 작업을 수행할 때만 필요한 실행 지침
 
-## 파일 읽기 기준
+규칙은 실제 적용 범위에 가장 가까운 파일이 소유한다. 상위 문서는 공통 경계만 유지하고, 단계·기술별 세부사항은 해당 workflow와 rule에서 읽는다.
 
-큰 파일은 전체를 읽기 전에 위치를 찾는다.
+## Multiple agents
 
-권장:
+병렬 작업은 서로 독립된 child issue와 파일 경계를 가진 경우에 사용한다. 하나의 child issue는 하나의 책임 범위와 최종 취합 지점을 유지한다. 구현, 테스트, 리뷰의 역할 분리는 같은 PR slice를 순차적으로 검증하는 데 사용한다.
 
-```bash
-rg -n "active_track|MAT-22|bulk-upsert" implementation_plan.md
-sed -n '1,80p' implementation_plan.md
-git diff --stat
-git diff -- path/to/file
-```
+독립 reviewer에는 구현자의 긴 추론을 전달하는 대신 아래 근거를 전달한다.
 
-피해야 함:
+- Linear child의 계약과 risk checks
+- 실제 diff와 관련 코드
+- validation command와 실행 결과
+- 검토가 필요한 주장과 증거
 
-```bash
-cat implementation_plan.md
-git diff
-rg "industry" .
-```
+이 구조는 reviewer가 구현 결론을 그대로 따라가는 현상을 줄이고, 검증에 필요한 컨텍스트만 유지한다.
 
-단, 새 domain/design track처럼 큰 그림을 처음 잡는 경우에는 관련 문서를 넓게 읽어도 된다. 이때는 어떤 문서를 왜 읽는지 먼저 말한다.
+## High-risk expansion
 
-## Workflow Handoff 기준
+아래 변경은 정확성을 위해 관련 근거를 넓게 읽는다.
 
-workflow 간 handoff는 다음 근거로 판단한다.
-
-- Linear issue 상태와 짧은 comment
-- `implementation_plan.md`
-- `git status --short`
-- `git diff --stat`
-- `git diff --name-only`
-- 실제 변경 코드와 테스트
-- 필요한 경우 PR description
-
-이전 agent의 설명은 참고 자료일 뿐이다. test/review/inspect는 실제 코드와 diff를 기준으로 독립적으로 판단한다.
-
-## 로그와 테스트 출력
-
-테스트나 서버 로그는 전체 출력이 매우 크다.
-
-권장:
-
-- 실패 시 마지막 80~150줄 먼저 확인
-- `ERROR`, `Exception`, `Caused by`, `FAILED` 같은 패턴 검색
-- Gradle/JUnit 결과는 실패 test 이름과 첫 stacktrace 중심으로 요약
-
-피해야 함:
-
-- Spring condition report 전체 붙여넣기
-- 긴 Gradle 로그 전체 재출력
-- 같은 실패 로그를 여러 번 다시 읽기
-
-## LLM Wiki 사용 기준
-
-LLM Wiki는 장기 기억이다. 현재 작업 진행 상태를 찾기 위해 매번 여러 문서를 읽지 않는다.
-
-읽어야 하는 경우:
-
-- 도메인 의미가 불확실함
-- 같은 결정이 반복될 가능성이 있음
-- cross-repo 계약이 관련됨
-- 설계/리뷰에서 장기 규칙 확인이 필요함
-
-읽지 않아도 되는 경우:
-
-- 단순 status 변경
-- 이미 `implementation_plan.md`에 해당 track의 결정이 정리됨
-- 완료된 작업의 세부 진행 기록 확인
-
-## Agent별 적용
-
-### design
-
-넓게 읽을 수 있지만, 최종적으로 `implementation_plan.md`에 현재 track에 필요한 내용만 압축한다.
-
-Linear issue를 만들거나 갱신할 때도 긴 대화 기록을 복사하지 않고 Goal, Scope, Non-goals, References만 남긴다.
-
-### implement
-
-`implementation_plan.md`를 주 원천으로 삼는다.
-
-작업 전에는 전체 repo를 훑지 말고, 관련 패키지와 기존 패턴만 좁혀 읽는다.
-
-### test
-
-Linear 본문보다 실제 구현 diff, 테스트 대상 파일, validation 결과를 우선 본다.
-
-### review
-
-Linear focus는 범위 확인용이다. 실제 리뷰 범위는 git diff와 변경 파일이 결정한다.
-
-### inspect
-
-full context를 다시 읽지 않는다. QC는 `git status`, `diff --stat`, 필요한 validation command, Linear 상태 정합성 중심으로 본다.
-
-## 예외
-
-다음 경우에는 토큰 절약보다 정확도가 우선이다.
-
-- 데이터 손상 가능성이 있는 migration, delete, restore
-- 보안/인증/권한 변경
-- cross-repo API 계약 변경
-- 운영 장애나 재처리 정책
-- 사용자가 "아주 자세히", "전체적으로", "처음부터 설명"을 요청한 학습 상황
-
-이 경우에도 읽은 자료와 이유를 짧게 말하고 진행한다.
+- migration, delete, restore, backfill
+- 인증, 권한, secret, 개인정보
+- cross-repo API·데이터 계약
+- 외부 API 재처리와 운영 장애 복구
+- 동시성, transaction, 데이터 보존

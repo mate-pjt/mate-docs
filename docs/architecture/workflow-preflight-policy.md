@@ -1,86 +1,73 @@
 # Workflow Preflight Policy
 
-이 문서는 backend, pipelines agent가 작업 시작 전에 같은 방식으로 "무슨 작업을 하고 있는지" 판단하기 위한 공통 기준이다.
+Backend, pipelines, admin workflow가 같은 PR slice를 이어받기 위한 공통 시작 계약이다.
 
-핵심은 하나다.
+## Source of truth
+
+아래 순서로 현재 child issue를 식별한다.
+
+1. 사용자가 지정한 `MAT-xx`
+2. 현재 branch의 `MAT-xx`
+3. issue-specific implementation plan의 `linear_issue`와 `active_track`
+4. 현재 Cycle의 repo label, `Ready`, dependency 조건에 맞는 child issue
+
+후보가 여러 개면 due date, priority, dependency 순서로 추천한다. 선택 결과는 사용자에게 한 줄로 보고한다.
+
+## Start evidence
 
 ```text
-현재 track을 먼저 식별하고, 가장 작은 근거부터 읽는다.
+Linear child issue
+→ implementation plan metadata
+→ git status --short
+→ git diff --stat
+→ git diff --name-only
+→ 필요한 path-scoped diff
 ```
 
-토큰 비용을 줄이기 위해 이 문서는 [Context Budget Policy](context-budget-policy.md)를 따른다. agent는 현재 판단에 필요한 가장 작은 source부터 읽고, metadata/status/diff stat으로 부족할 때만 전체 문서나 상세 diff를 연다.
+Linear issue, plan, branch, diff가 같은 PR slice를 가리키는지 확인한다. 차이가 있으면 현재 diff가 속한 issue와 보존할 사용자 변경을 먼저 식별한다.
 
-## 목적
+## Required Linear contract
 
-workflow 파일마다 Linear, implementation plan, git diff 확인 규칙을 길게 반복하지 않기 위해 공통 판단 기준을 이 문서에 둔다. 각 workflow는 자기 역할에 필요한 추가 규칙만 가진다.
+새 child issue는 다음 필드를 제공한다.
 
-## Source Of Truth
+- `done_when`
+- `non_goals`
+- `allowed_files`
+- `risk_checks`
+- `validation_commands`
 
-작업 상태의 원천은 다음 순서로 판단한다.
+Workflow는 이 필드를 scope와 finish gate의 기준으로 사용한다.
 
-1. 사용자가 명시한 Linear issue key
-2. 현재 브랜치명에 포함된 issue key
-3. `implementation_plan.md` 상단 metadata
-4. 현재 Cycle에서 repo label이 맞고 `Ready`이며 blocker가 없는 child issue
-5. 같은 조건의 후보가 여러 개면 due date, priority, dependency 순서
-
-Linear issue를 끝내 식별할 수 없으면 구현, 테스트, 리뷰, inspect를 시작하지 않는다. 이때는 issue 생성 또는 지정이 필요하다고 보고한다.
-
-## 읽기 순서
-
-agent는 시작할 때 다음 순서로 확인한다.
-
-1. 사용자 요청에 Linear issue key가 있는지 확인한다.
-2. 현재 branch 이름에서 `MAT-xx` key를 확인한다.
-3. `implementation_plan.md` 상단 metadata를 확인한다.
-4. `git status --short`, `git diff --stat`, `git diff --name-only`로 실제 변경 범위를 확인한다.
-5. 위 정보가 충돌하거나 부족할 때만 Linear description, full diff, LLM Wiki 긴 문서를 연다.
-
-## Implementation Plan Metadata
-
-새 계획서는 다음 세 값을 정확히 사용한다.
+## Implementation plan metadata
 
 ```yaml
 status: draft | approved
 readiness: ready | blocked
-active_track: MAT-xx-short-name
+active_track: MAT-123-short-name
+linear_issue: MAT-123
+repository: mate-backend
+parent_issue: MAT-100
 ```
 
-- implement workflow는 `status: approved`와 `readiness: ready`가 모두 맞을 때만 시작한다.
-- `status: approved`여도 선행 작업이 남아 `readiness: blocked`라면 구현하지 않는다.
-- 기존 계획서의 `phase: approved`, `phase: blocked-*`는 전환 기간에만 launcher가 호환한다. 새 계획서의 준비 상태에는 `phase`를 사용하지 않는다.
-- workflow 승인 기록은 현재 `active_track`, workflow 종류, 승인 label이 모두 일치할 때만 유효하다.
+Implement는 `status: approved`, `readiness: ready` 계획을 사용한다. 작업 worktree의 plan은 해당 child issue 하나를 설명한다.
 
-## Track Mismatch 처리
+## Workflow handoff
 
-`implementation_plan.md`, Linear issue, branch, git diff가 서로 다른 작업을 가리키면 세부 파일을 더 열기 전에 context mismatch로 보고한다.
+- design은 child issue와 issue-specific plan을 승인 상태로 만든다.
+- implement, test, review, inspect는 같은 child issue와 diff를 이어받아 `In Progress`를 유지한다.
+- inspect는 full local QC와 PR 내용을 준비한다.
+- PR 생성은 `In Review`, clean CI와 사용자 final check 완료는 `Ready to Merge`, merge 확인은 `Done`에 대응한다.
 
-우선 다음을 판단한다.
+## Context budget
 
-- 현재 git diff가 어떤 track에 속하는지
-- 현재 Linear issue와 branch가 어떤 issue를 가리키는지
-- 현재 `implementation_plan.md`가 최신 설계인지
-- 이전 작업의 uncommitted 변경이 현재 작업과 섞였는지
+- `llms.md`는 필요한 장기 문서를 고르는 색인으로 사용한다.
+- metadata, status, diff stat, path-scoped diff 순서로 맥락을 펼친다.
+- Linear full description은 새 track 시작과 정보 보강에 사용한다.
+- launcher 계약 변경은 저장소의 workflow self-test로 검증한다.
 
-과거 작업 기록은 현재 판단 근거가 아니다. 필요한 경우 mismatch를 보고하고, 현재 Linear issue, implementation plan, git diff를 기준으로 진행한다.
+## 지시 작성 기준
 
-## Linear 사용 기준
-
-Linear는 현재 상태판이다.
-
-- Cycle은 blocker가 없고 이번 기간에 바로 실행할 issue를 묶는다.
-- Status는 `Backlog -> Ready -> In Progress -> In Review -> Ready to Merge -> Done`의 현재 위치를 표현한다.
-- blocker가 남은 issue는 Cycle 밖의 `Backlog`에 두고, blocker가 모두 끝나면 현재 Cycle과 `Ready`로 이동한다.
-- Linear comment는 예외적 실패나 중요한 인계가 있을 때만 짧게 남긴다.
-
-## PR Linking
-
-PR을 만들 때 완료되는 child issue만 `Fixes MAT-xx`로 연결한다. parent issue, project-level issue, epic 성격의 issue는 `Refs MAT-yy`로만 연결한다.
-
-## Context Budget 기준
-
-- `llms.md`는 목차로만 사용한다.
-- 큰 문서는 필요한 섹션만 연다.
-- `git diff` 전체보다 `git diff --stat`, `git diff --name-only`, path-scoped diff를 먼저 사용한다.
-- Linear issue full fetch는 새 track 시작 또는 정보 부족 시에만 한다.
-- launcher 계약 변경 후에는 각 저장소의 `.agents/bin/workflow-self-test`를 실행한다.
+- 실행 지시는 원하는 행동과 완료 증거를 직접 쓴다. 예: `현재 PR slice의 focused test를 실행한다.`
+- 별도 지시가 없어도 선택하지 않을 행동은 규칙에 추가하지 않는다.
+- 실제 사고를 막는 경계는 금지형으로 명시한다. 승인된 workspace·repository·worktree 밖 접근, 사용자 변경 훼손, 비밀값·민감 payload 노출, 승인 전 commit·push·PR, 파괴적 데이터 변경이 여기에 해당한다.
+- 금지 경계에는 보호 대상과 승인 주체를 함께 적어 agent가 적용 범위를 판단할 수 있게 한다.
