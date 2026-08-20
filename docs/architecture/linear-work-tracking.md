@@ -135,7 +135,9 @@ Refs MAT-100
 - `Fixes`: merge로 완료되는 child issue
 - `Refs`: 관련 parent 또는 참고 issue
 
-PR 본문은 [공통 PR 템플릿](../../templates/pull_request.md)을 따른다.
+PR 본문에는 문제와 목표, PR slice 계약, 결정과 범위, 위험, review finding 처리,
+validation evidence, rollback, Linear 연결을 포함한다. 저장소별 PR 템플릿이 있으면 같은
+항목을 유지하되, mate-docs가 공통 템플릿 파일을 별도로 소유하지는 않는다.
 
 ## Validation 기록
 

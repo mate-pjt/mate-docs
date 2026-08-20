@@ -68,3 +68,12 @@ study 문서는 짧은 요약이 아니라 깊은 이해를 위한 글이어야 
 - [Testcontainers 작동 원리](backend/testcontainers.md)
 - [구조화 로깅과 MDC](backend/structured-logging-mdc.md)
 - [여러 서버가 같은 작업을 처리하지 않게 만드는 DB 선점과 복구](backend/database-work-claim-and-recovery.md)
+
+## Learning Roadmap
+
+- [Mate Airflow → Backend 코드 완전 이해 로드맵](mate-airflow-backend-code-learning-roadmap.md)
+- [Mate 블로그 글감 백로그](mate-blog-topic-backlog.md)
+
+## Airflow
+
+- [Airflow로 외부 API 수집을 운영 가능한 흐름으로 만드는 법](airflow-reliable-external-api-collection.md)
