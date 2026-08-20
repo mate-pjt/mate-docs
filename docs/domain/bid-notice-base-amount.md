@@ -204,6 +204,9 @@ bidNtceNo + bidNtceOrd
 
 환경보전비와 하도급대금지급보증수수료는 기초금액 API에 포함될 수 있지만 현재 공식 A 구성항목은 아니다. 처음 보는 필드도 자동 합산하지 않고 사람이 공식 문서를 확인할 검토 후보로만 남긴다.
 
+후보의 승인·거절, 정의 버전과 제한된 원문 재처리 절차는
+[ADR-0007 A 구성항목 정의를 테이블과 승인 절차로 관리](../decisions/ADR-0007-a-value-component-governance.md)를 따른다.
+
 ## 10. 재확인과 실패 규칙
 
 Backend는 현재 상태와 다음 확인 시각을 기준으로 재확인 target snapshot을 만든다.
@@ -311,7 +314,9 @@ Mate는 다음을 보장한다.
 
 ## 16. 관련 문서
 
+- [기초금액 비동기 처리와 운영 흐름](../architecture/base-amount-processing.md)
 - [Airflow 데이터 Pipeline 구조](../architecture/data-pipeline-airflow.md)
 - [나라장터 원본 처리 Job 아키텍처](../architecture/nara-source-payload-processing-jobs.md)
 - [원문 보존 정책](../architecture/source-payload-policy.md)
 - [ADR-0005 Window 기반 수집과 Collection Run 사용](../decisions/ADR-0005-window-collection-run-pattern.md)
+- [ADR-0007 A 구성항목 정의를 테이블과 승인 절차로 관리](../decisions/ADR-0007-a-value-component-governance.md)

@@ -4,3 +4,6 @@ __pycache__/
 
 # Obsidian local app state. The wiki itself is plain Markdown.
 .obsidian/
+
+# Personal blog drafts are kept locally and are not published with mate-docs.
+docs/study/blog/

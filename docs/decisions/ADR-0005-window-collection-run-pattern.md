@@ -53,7 +53,9 @@ collection run
 -> window: 2026-07-07 10:00 ~ 10:29
 -> operation 1: 공고 목록 수집
 -> operation 2: 면허제한 수집
--> later: 참가가능지역, 기초금액, 첨부파일
+-> operation 3: 참가가능지역 수집
+-> operation 4: 기초금액 수집
+-> later: 첨부파일
 ```
 
 각 원천 API 작업은 `operation`으로 본다.
@@ -149,7 +151,31 @@ PARTICIPATION_REGION complete  -> 공고 0건이면 원문 없이 완료 가능
 모든 operation complete        -> collection run COMPLETED
 ```
 
-공고 0건인 run에서 기존 DAG나 운영 실수로 보강 payload가 생성됐더라도 원본 JSON은 이력으로 보존한다. 처리 상태는 공통 Job에 남기되, 대상 공고가 없는 operation의 성공을 막지 않는다.
+공고 0건인 run에 면허제한 또는 참가가능지역 Job이 존재하는 상태는 정상적인 빈 실행이 아니다. 호출 순서가 꼬였거나 잘못된 원문이 접수된 모순 상태이므로 readiness와 complete 모두 내부 불변식 오류로 거부한다. 원본과 Job 이력은 보존하지만 정상 완료로 숨기지 않는다.
+
+## 기초금액이 현재 Run 공고 범위를 사용하지 않는 이유
+
+기초금액은 같은 Collection Run과 공통 Job 운영 원칙을 사용하지만, 공고 연결 범위는 면허제한·참가가능지역과 다르다.
+
+```text
+면허제한 / 참가가능지역
+-> 현재 Run에서 수집한 공고 A, B, C만 정규화
+
+기초금액 / A
+-> bidNtceNo + bidNtceOrd로 전체 활성 공고에서 연결
+```
+
+기초금액은 공고 등록보다 늦게 공개될 수 있다. 현재 Run에서 새로 발견한 공고뿐 아니라 이전 Run에서 저장한 공고를 10분 또는 하루 간격으로 다시 확인해야 한다. 따라서 `collectionRunId`를 공고 필터로 사용하면 정상적인 과거 공고 보완 데이터를 버리게 된다.
+
+`collectionRunId` 자체를 제거하지는 않는다.
+
+- 원문과 공통 Job이 어느 실행에서 생성됐는지 추적한다.
+- BASE_AMOUNT readiness와 operation complete를 집계한다.
+- 수집 실패 시 Run과 후속 operation을 닫는다.
+
+즉 기초금액에서는 **실행 추적 범위와 공고 연결 범위를 분리**한다. 이 예외는 기존 LICENSE_LIMIT/PARTICIPATION_REGION의 Run 범위 정책을 변경하지 않는다.
+
+기초금액 WINDOW 수집, 단건 재확인과 A 전용 복구의 backend 계약은 구현됐다. 실제 Airflow DAG 연결과 실행 주기는 MAT-42 범위이므로 이 ADR에서는 현재 운영 완료 상태로 간주하지 않는다.
 
 ## 예시
 
@@ -245,7 +271,7 @@ backend를 통해 저장해야 DB 스키마 소유권, 도메인 정규화 규�
 
 ## 적용 범위
 
-공고 목록, 면허제한과 참가가능지역은 같은 collection run, 공통 Job과 readiness 원칙을 사용한다. 기초금액, 첨부파일 메타데이터·다운로드와 AI 파싱 결과도 이 패턴으로 확장한다.
+공고 목록, 면허제한, 참가가능지역과 기초금액은 같은 collection run, 공통 Job과 readiness 원칙을 사용한다. 첨부파일 메타데이터·다운로드와 AI 파싱 결과도 이 패턴으로 확장한다.
 
 각 operation의 세부 도메인 해석은 별도 domain 문서에서 다룬다.
 
@@ -273,3 +299,5 @@ backend를 통해 저장해야 DB 스키마 소유권, 도메인 정규화 규�
 - [Source Payload 정책](../architecture/source-payload-policy.md)
 - [ADR-0001 Airflow를 수집 경로로 사용](ADR-0001-use-airflow-for-collection.md)
 - [ADR-0003 Source Payload 부분 성공 처리](ADR-0003-source-payload-partial-success.md)
+- [공고 기초금액과 A값 도메인](../domain/bid-notice-base-amount.md)
+- [기초금액 비동기 처리와 운영 흐름](../architecture/base-amount-processing.md)

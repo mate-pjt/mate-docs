@@ -27,6 +27,7 @@
 ## 현재 기능 노트
 
 - [나라장터 공고 수집부터 추천 데이터까지](data/nara-bid-collection-lifecycle.md)
+- [개찰·낙찰 결과 수집](data/bid-result-collection.md)
 - [지역 기준 데이터 파이프라인](data/region-reference-pipeline.md)
 - [Bid Notice Query API](backend/bid-notice-query-api.md)
 - [Source Payload Normalization](backend/source-payload-normalization.md)

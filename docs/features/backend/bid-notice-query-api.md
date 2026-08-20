@@ -92,12 +92,14 @@ GET /api/v1/bid-notices/{id}
 
 - `sourceKey`: 나라장터 공고번호와 차수
 - `header`: 공고명, 업무 구분, 상태, 원문 URL
-- `amount`: 예산, 추정가격, 기초금액, 낙찰하한율, 순공사비, A값 여부
+- `amount`: 예산, 추정가격, 기초금액, 낙찰하한율, 순공사비, 기초금액 공개 상태와 A 정보 획득 상태
 - `agencies`: 공고기관, 수요기관, 발주 지역
 - `eligibility`: 참여자격 요약 boolean과 방식 필드
 - `schedule`: 입찰 시작, 투찰 마감, 개찰 일시
 - `attachments`: 1차에서는 빈 배열
 - `originalNotice`: 1차에서는 `available=false`, 원문 URL만 제공
+
+기초금액과 순공사비는 공고 기본 행이 아니라 공고별 기초금액 상태에서 읽는다. A 정보는 `hasAValue` boolean으로 단순화하지 않고 `aValueAcquisitionStatus`로 공개 전, 적용 대상 아님과 구성항목 복구 필요를 구분한다.
 
 현재 `bid_notices`에 없는 업종, 참가가능지역, 첨부파일 본문은 빈 값으로 둔다.
 
@@ -133,5 +135,6 @@ Swagger UI 렌더링이나 문서 자동화 검증이 필요하면 inspect workf
 
 - [공고 도메인](../../domain/bid-notice.md)
 - [공고 추천 도메인과 데이터 적재 흐름](../../domain/bid-notice-recommendation-flow.md)
+- [공고 기초금액과 A값 도메인](../../domain/bid-notice-base-amount.md)
 - [Backend jOOQ 정책](../../architecture/backend-jooq.md)
 - [bid-notice-query-api archived workboard](../../../workboard/bid-notice-query-api.md)
