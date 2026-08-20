@@ -223,6 +223,16 @@ Backend는 상태와 다음 확인 시각을 관리한다.
 
 기초금액이 없거나 A 적용 여부를 모르면 기초금액 API를 다시 확인한다. 기초금액은 공개됐지만 A 구성항목만 불완전하면 A 전용 API를 확인한다.
 
+자동 재확인은 Backend가 현재 상태에서 최대 100개 대상을 선택하고, 대상이 있을 때만 Collection Run과 Run별 target snapshot을 같은 transaction에서 만든다. Pipeline은 Backend가 확정한 `(bidNoticeId, targetType)` 목록과 canonical requestKey로만 나라장터 단건 API를 호출한다.
+
+재확인 대상 하나는 나라장터 단건 호출 하나를 뜻한다. 나라장터 정상 응답 JSON 내부의 데이터 행인 item과 구분한다. 호출 자체가 실패하면 처리할 item은 없으며, 원문 내부 item 실패가 아니라 외부 호출 실패 대상으로 기록한다.
+
+Run snapshot에는 선택 당시 `nextCheckAt`을 보존한다. 같은 Run의 대상 목록은 바꾸지 않으며 성공 원문 또는 외부 호출 실패 중 하나가 모든 대상에 연결되어야 operation 완료를 판단할 수 있다. 원문 도착은 처리 성공이 아니므로 연결된 Processing Job도 모두 terminal인지 별도로 확인한다.
+
+모든 대상이 성공하면 operation은 `COMPLETED`, 성공 원문과 외부 호출 실패가 섞이면 `PARTIALLY_FAILED`, 성공 원문 없이 모든 대상 호출이 실패하면 `FAILED`다. 전부 외부 실패한 Run에는 원문과 Processing Job이 없으므로 operation의 `source_payload_count`는 0이고, 외부 호출 실패 대상 수는 Run target snapshot에서 별도로 집계한다.
+
+원문 내부 item 일부 실패와 나라장터 단건 호출 실패는 원인이 다르다. 전자는 도착한 JSON의 item 처리 결과에, 후자는 원문이 도착하지 않은 target의 기술 failure event에 남긴다. 두 원인이 함께 존재하면 operation 요약은 `PARTIALLY_FAILED`다.
+
 네트워크 오류나 HTTP 오류는 업무 상태를 바꾸지 않는다. API 호출 자체가 성공하지 않았으므로 "공개되지 않았다"고 결론 낼 수 없기 때문이다.
 
 마감일이 없는 공고는 임의 날짜를 만들지 않는다. 재확인 대상에서 제외하고 집계된 경고를 남기며, 마감일이 보완되면 기존 상태로 다시 대상이 된다.
@@ -274,6 +284,10 @@ aValueAcquisitionStatus
 - 기초금액과 A 구성항목은 추측해서 채우지 않는다.
 - 알려지지 않은 필드는 사람 승인 전까지 현재 A 결과에 반영하지 않는다.
 - 자동 재확인은 입찰마감 후 30일까지 수행하고, 늦은 정상 데이터는 종료 상태에서도 복구할 수 있다.
+- 자동 재확인 대상 선택, Collection Run과 Run별 target snapshot은 Backend가 한 transaction에서 확정한다.
+- 한 자동 재확인 Run은 최대 100개 `(bidNoticeId, targetType)` 대상을 처리한다.
+- 모든 target 결과 도착과 모든 원문 Processing Job terminal을 따로 검산한 뒤 operation을 완료한다.
+- 정상 대상과 외부 호출 실패 대상이 섞이면 `PARTIALLY_FAILED`, 정상 대상 없이 모두 외부 호출에 실패하면 `FAILED`다.
 - 목록과 상세 조회는 boolean 대신 공개 상태와 획득 상태를 제공한다.
 
 ## 14. 아직 결정하지 않은 것

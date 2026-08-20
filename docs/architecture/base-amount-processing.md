@@ -1,6 +1,6 @@
 # 기초금액 비동기 처리와 운영 흐름
 
-> 이 문서는 MAT-41에서 구현한 backend의 기초금액/A 원문 처리 구조를 설명한다. Airflow DAG의 실제 task 구성은 MAT-42 구현이 끝난 뒤 별도 문서에서 다룬다.
+> 이 문서는 MAT-41·MAT-55·MAT-57에서 구현한 backend 처리 구조와 MAT-42에서 연결한 Airflow 수집·재확인 흐름을 함께 설명한다.
 
 ## 한눈에 보기
 
@@ -190,7 +190,7 @@ A 전용 API가 보완한 구성항목은 기초금액 API보다 우선한다. �
 
 ## 재확인 lifecycle
 
-공고를 저장할 때 기초금액의 `next_check_at`을 공고 저장 시각으로 둔다. Backend의 대상 조회 API는 현재 시각이 도래한 공고를 반환한다.
+공고를 저장할 때 기초금액의 `next_check_at`을 공고 저장 시각으로 둔다. 자동 재확인 Run 생성 API는 현재 시각이 도래한 대상을 최대 100개 선택한다.
 
 ```text
 기초금액 UNCHECKED
@@ -215,15 +215,48 @@ A RECONCILIATION_REQUIRED
 
 오래된 Job이 늦게 끝나더라도 더 최신 `last_checked_at`과 업무 값을 뒤로 되돌리지 않는다. 자동 재확인이 종료된 뒤 정상 데이터가 발견되면 `PUBLISHED`로 복구할 수 있다.
 
+### 자동 재확인 Run 대상 snapshot
+
+자동 재확인은 후보를 Pipeline에 먼저 반환한 뒤 다시 등록받지 않는다. Backend가 대상 선택, Collection Run 생성과 대상 snapshot 저장을 한 transaction에서 수행한다.
+
+```text
+현재 대상 최대 100개 선택
+-> 관련 기초금액/A 상태 행 잠금과 재검증
+-> 대상 0건이면 Run 없이 빈 결과
+-> BASE_AMOUNT Collection Run 생성
+-> (Run, 공고, 대상 유형) snapshot 저장
+-> Run ID가 포함된 canonical requestKey 반환
+```
+
+Run target은 `(bidNoticeId, targetType)`으로 식별한다. 선택 당시 `nextCheckAt`과 canonical requestKey를 함께 보존하며, 같은 Run의 대상 목록은 생성 뒤 바꾸지 않는다.
+
+```text
+BASE_AMOUNT_RECHECK:{collectionRunId}:{targetType}:{bidNoticeId}:{nextCheckAt}
+```
+
+Pipeline은 Backend가 확정해 반환한 대상만 호출한다. 성공 원문 접수와 `NARA_CALL` 최종 실패 event는 snapshot 대상에 상호 배타적으로 연결한다. 동일 requestKey 재전송은 기존 연결을 반환하고, 성공과 실패가 서로 뒤바뀐 보고는 충돌로 거부한다.
+
+재확인 대상과 원문 item은 다른 단위다. 대상은 나라장터 단건 호출 하나이고, item은 정상 응답 JSON 내부의 데이터 행이다. HTTP 또는 네트워크 실패에는 원문 item이 없으므로 `failedItemCount`가 아니라 외부 호출 실패 대상 수로 집계한다.
+
 ## Readiness와 operation 완료
 
-BASE_AMOUNT readiness는 현재 Run 공고 수를 보지 않고 공통 Job만 집계한다.
+WINDOW와 수동 BASE_AMOUNT readiness는 기존처럼 공통 Job을 집계한다. 자동 재확인 Run은 target snapshot의 결과 도착을 먼저 검산한 뒤 원문이 도착한 Processing Job 상태를 별도로 검산한다.
+
+```text
+selectedTargetCount
+= sourcePayloadReceivedTargetCount
+ + externalCallFailedTargetCount
+ + missingTargetCount
+```
+
+`sourcePayloadReceivedTargetCount`는 원문 도착 수이며 처리 성공 수가 아니다. `missingTargetCount > 0`이면 readiness는 `false`이고 complete도 거부한다.
 
 | Job 집계 | `readyToComplete` |
 |---|---|
-| Job 0건 | `false` |
+| 자동 target snapshot과 Job 모두 0건 | `false` |
+| 자동 target의 미도착 결과 존재 | `false` |
 | pending Job 존재 | `false` |
-| 모든 Job terminal | `true` |
+| 모든 대상 결과 도착, 모든 Job terminal | `true` |
 
 `FAILED`도 처리가 끝난 terminal 상태라 readiness는 `true`일 수 있다. 성공 가능하다는 뜻이 아니라 최종 판단을 할 수 있다는 뜻이다.
 
@@ -240,7 +273,7 @@ pending = 0, failed = 0, readyToComplete = true
 -> complete 호출
 ```
 
-complete는 같은 트랜잭션에서 Job 상태와 처리 건수 등식을 다시 검사한다. Job이 없거나 pending 또는 FAILED Job이 있으면 완료를 거부한다.
+complete는 같은 트랜잭션에서 target 결과 등식과 Job 상태·처리 건수 등식을 다시 검사한다. 미도착, pending 또는 FAILED Job이 있으면 완료를 거부한다. 자동 target이 전부 외부 호출에 실패한 경우에는 Job이 0건이어도 결과가 모두 도착했으므로 `FAILED`로 확정할 수 있다.
 
 완료 snapshot은 다음 값을 저장한다.
 
@@ -250,7 +283,16 @@ total_count = 전체 item 수
 fetched_count = 성공 item 수
 ```
 
-부분 성공 Job이 있으면 operation은 `PARTIALLY_FAILED`, 모두 정상 또는 의도적 제외면 `COMPLETED`가 된다.
+부분 성공 Job이 있거나 정상 처리 대상과 외부 호출 실패 대상이 함께 있으면 operation은 `PARTIALLY_FAILED`다. 모든 대상이 정상 처리되면 `COMPLETED`, 정상 처리 대상 없이 모든 자동 target이 외부 호출에 실패하면 `FAILED`다.
+
+전부 외부 호출에 실패한 경우에도 operation 공통 count의 뜻은 바꾸지 않는다. 원문과 Processing Job이 없으므로 `source_payload_count=0`, `total_count=0`, `fetched_count=0`을 저장하고 다음 집계 오류를 남긴다.
+
+```text
+error_code = BASE_AMOUNT_EXTERNAL_CALL_ALL_FAILED
+error_message = 기초금액 자동 재확인 대상의 나라장터 호출이 모두 실패했습니다.
+```
+
+부분 실패 operation은 `error_code=null`을 유지한다. 원문 내부 item 실패 수와 외부 호출 실패 대상 수는 구분해서 요약하고, 대상별 실제 외부 오류와 연속 실패 횟수·backoff는 failure event와 기술 상태에서 확인한다.
 
 ## 공통 failure와 후속 작업 종료
 
@@ -312,7 +354,7 @@ A 구성항목 승인과 재처리는 별도 공통 순서를 사용한다.
 | API | 책임 |
 |---|---|
 | `POST /internal/v1/nara/bid-notice-base-amounts/source-payloads` | 기초금액/A 원문과 공통 Job 접수 |
-| `GET /internal/v1/nara/bid-notices/base-amount-collection-targets` | 단건 재확인 대상 조회 |
+| `POST /internal/v1/nara/base-amount-recheck-runs` | 자동 재확인 대상 선택, Run과 target snapshot 원자적 생성 |
 | `GET /internal/v1/nara/collection-runs/{runId}/operations/BASE_AMOUNT/readiness` | 비동기 Job 완료 여부와 실패 수 조회 |
 | `POST /internal/v1/nara/collection-runs/{runId}/operations/BASE_AMOUNT/complete` | BASE_AMOUNT operation 최종 완료 |
 | `POST /internal/v1/nara/collection-runs/{runId}/operations/{operation}/failure` | 최초 실패와 후속 operation 종료 |
@@ -320,11 +362,22 @@ A 구성항목 승인과 재처리는 별도 공통 순서를 사용한다.
 | `POST /internal/v1/nara/a-value-component-definitions/{id}/approval` | 정의 승인과 재처리 요청 생성 |
 | `POST /internal/v1/nara/a-value-component-definitions/{id}/rejection` | A와 무관한 후보 거절 |
 
+MAT-42 Pipeline은 자동 재확인에서 다음 순서로 이 계약을 사용한다.
+
+```text
+POST 자동 재확인 Run 생성
+-> targets가 비어 있으면 종료
+-> 응답 targets와 canonical requestKey로 나라장터 단건 호출
+-> 성공 원문 또는 대상별 최종 NARA_CALL 실패 보고
+-> readiness 확인
+-> complete, 또는 FAILED Processing Job이면 기존 generic failure 처리
+```
+
 ## 운영 실패 상황
 
 | 상황 | 처리 |
 |---|---|
-| ingest 전에 네트워크 실패 | Backend 업무 상태 변경 없음 |
+| 자동 target의 ingest 전 네트워크 실패 | target별 `NARA_CALL` event와 기술 backoff 저장, 업무 상태 유지 |
 | Job 접수 후 dispatcher 제출 실패 | Job은 `RECEIVED`에 남고 recovery가 다시 제출 |
 | worker 처리 중 서버 종료 | stale `PROCESSING` Job을 새 token으로 재선점 |
 | 일부 item 형식 오류 | 정상 결과 보존, 실패 item 기록, Job `PARTIALLY_PROCESSED` |
@@ -336,9 +389,19 @@ A 구성항목 승인과 재처리는 별도 공통 순서를 사용한다.
 
 ## 현재 구현 경계
 
-MAT-41에서 Backend의 저장, 비동기 처리, 재확인 대상, readiness, complete, failure와 조회 모델은 구현됐다.
+MAT-41에서 Backend의 저장, 비동기 처리, 기존 재확인 대상, readiness, complete와 failure 모델을 구현했고 MAT-55에서 대상별 기술 실패와 복구 계약을 보강했다.
 
-Airflow의 실제 WINDOW 수집 주기, 단건 재확인 task, readiness Sensor와 failure 호출 연결은 MAT-42 범위다. 이 문서는 구현되지 않은 DAG를 현재 운영 흐름처럼 설명하지 않는다.
+MAT-57에서 자동 재확인 Run의 원자적 대상 선택, immutable target snapshot, 성공 원문과 외부 실패 연결, 2단계 readiness와 부분 실패 집계를 구현했다.
+
+MAT-42에서 다음 세 Airflow DAG를 구현해 Backend 계약과 실제 실행 흐름을 연결했다.
+
+| DAG | 실행 방식 | 책임 |
+|---|---|---|
+| `mate-base-amount-window` | 5분 주기 | 공개된 기초금액/A 원문을 window와 page 단위로 수집하고 Backend 처리 완료를 기다린 뒤 operation을 확정 |
+| `mate-base-amount-recheck` | 5분 주기, WINDOW와 실행 시각 분산 | Backend가 원자적으로 선택한 immutable target snapshot을 단건 재확인하고 성공 원문 또는 최종 외부 호출 실패를 보고 |
+| `mate-base-amount-manual` | 5분 주기, 다른 두 DAG와 실행 시각 분산 | 운영자의 수동 재수집 요청을 선점해 처리하고 요청별 성공 또는 실패 결과를 확정 |
+
+세 DAG는 원문 JSON을 XCom에 보관하지 않는다. Backend 접수 후에는 `reschedule` readiness Sensor로 비동기 Job의 terminal 상태를 기다리며, 모든 나라장터 HTTP task는 공용 `nara_api` Pool을 사용한다. 수동 재수집, WINDOW 수집, 자동 재확인 순으로 우선순위를 두어 복구 요청이 정기 작업에 오래 밀리지 않도록 했다.
 
 ## 관련 문서
 
