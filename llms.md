@@ -50,6 +50,8 @@ LLM Wiki에는 Linear issue를 이해하는 데 필요한 도메인/아키텍처
 
 - [Lessons Index](docs/lessons/README.md)
 - [Long Transaction 알림 설계 메모](docs/lessons/long-transaction-notification.md)
+- [Kotlin compiler daemon과 Gradle JVM의 메모리 경계](docs/lessons/kotlin-compiler-daemon-heap-boundary.md)
+- [Testcontainers와 여러 Gradle JVM의 Docker 자원 경합](docs/lessons/testcontainers-cross-process-contention.md)
 
 ## 기능/학습 기록
 
