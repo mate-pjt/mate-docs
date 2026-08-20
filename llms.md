@@ -56,7 +56,6 @@ LLM Wiki에는 Linear issue를 이해하는 데 필요한 도메인/아키텍처
 ## 기능/학습 기록
 
 - [나라장터 공고 수집부터 추천 데이터까지](docs/features/data/nara-bid-collection-lifecycle.md)
-- [개찰·낙찰 결과 수집](docs/features/data/bid-result-collection.md)
 - [지역 기준 데이터 파이프라인](docs/features/data/region-reference-pipeline.md)
 - [Source Payload Normalization](docs/features/backend/source-payload-normalization.md)
 - [jOOQ와 JDBC Driver](docs/study/backend/jooq-and-jdbc-driver.md)

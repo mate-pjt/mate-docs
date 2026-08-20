@@ -74,11 +74,6 @@ study 문서는 짧은 요약이 아니라 깊은 이해를 위한 글이어야 
 - [Mate Airflow → Backend 코드 완전 이해 로드맵](mate-airflow-backend-code-learning-roadmap.md)
 - [Mate 블로그 글감 백로그](mate-blog-topic-backlog.md)
 
-## Blog Drafts
-
-- [Mate 블로그 초안 모음](blog/README.md)
-- [Mate 블로그 글감 백로그](mate-blog-topic-backlog.md)
-
 ## Airflow
 
 - [Airflow로 외부 API 수집을 운영 가능한 흐름으로 만드는 법](airflow-reliable-external-api-collection.md)
