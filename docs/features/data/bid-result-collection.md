@@ -64,6 +64,78 @@ Snapshot target은 Mate의 공고 한 행을 기준으로 만든다. 개찰 요�
 입찰분류와 재입찰 회차를 세부 target으로 확장한다. Pipeline은 여러 결과를 하나로
 축약하지 않고, Backend가 결과 실행별로 정규화한다.
 
+### 3.1 공고 상세의 분류 context
+
+공고 상세 화면은 section 결과에서 분류 목록을 역추론하지 않는다. Backend가 공고 상세
+응답의 `classificationContext`로 canonical 분류 목록과 선택 identity를 제공한다.
+
+```http
+GET /api/v1/bid-notices/{bidNoticeId}?bidClsfcNo={optional}
+```
+
+- 공사는 `scope=NOTICE`이고 선택 분류와 분류 목록이 없다.
+- 물품·용역은 `scope=CLASSIFICATION`이며 결과가 없는 분류도 전체 목록에 포함한다.
+- query가 없으면 `selectedBidClsfcNo=null`이다. 첫 분류를 임의 선택하지 않는다.
+- query가 있으면 전체 목록은 유지하고, 공고가 실제 소유한 분류만 선택한다.
+- 단일 분류도 실제 `bidClsfcNo`를 보존한다. 화면이 label이나 control만 숨길 수 있다.
+- 분류 목록은 숫자 의미 오름차순으로 정렬한다. 예를 들어 `1, 2, 10` 순서다.
+
+Backend는 원본 공고명을 유지한다. `[N분류]` 같은 화면용 이름과 URL 조합은 Admin의
+표시 책임이다.
+
+### 3.2 분류별 결과 상태와 전체 회차
+
+개찰결과 조회는 기존 공고 단위 상태를 호환 필드로 유지하되, Admin의 분류 행 판정에는
+`classificationStates`를 사용한다.
+
+```http
+GET /api/v1/bid-notices/{bidNoticeId}/bid-results?bidClsfcNo={optional}
+```
+
+| `completeness` | 의미 |
+|---|---|
+| `RESULTS_AVAILABLE` | 해당 분류에 저장된 active 결과 회차가 하나 이상 있다. |
+| `NOT_PUBLISHED` | 최신 확인이 성공했지만 현재 공개된 결과가 없다. |
+| `NOT_EVALUATED` | 미요청·대기·처리·실패·부분 실패 중 하나이며 `sectionCollectionState`로 원인을 구분한다. |
+
+query가 없으면 canonical 분류마다 `classificationStates`가 정확히 한 건씩 있고, 모든
+분류의 모든 active 결과 회차를 반환한다. query가 있으면 선택 분류의 state와 회차만
+반환한다. 결과는 분류번호 숫자 의미 오름차순, 같은 분류의 `rbidNo` 숫자 의미 내림차순,
+동일 identity에서는 `bidResultId` 내림차순으로 고정한다.
+
+공고 단위 `sectionCollectionState`는 전체 경고와 기존 소비자 호환을 위한 값이다. Admin은
+이를 각 분류 행에 복사하지 않는다. 화면에서는 `classificationStates[n]`의 completeness와
+collection state를 같은 `bidClsfcNo`의 결과 목록과 조합한다.
+
+과거 회차의 참가업체도 최신 회차로 치환하지 않는다.
+
+```http
+GET /api/v1/bid-notices/{bidNoticeId}/bid-results/{bidResultId}/participants
+```
+
+요청한 active `bidResultId`가 해당 공고에 속하면 최신 여부와 관계없이 정확한 회차를
+조회한다. 다른 공고의 결과, 존재하지 않는 결과, 삭제된 결과는 조회하지 않는다.
+
+### 3.3 분류별 수집 facts와 실패 귀속
+
+분류 상태는 공고 전체 상태를 복사해서 만들지 않는다. 최신 유효 Collection Run에서 현재
+분류에 적용되는 요청, 성공, 정상 0건, 저장 결과, OPEN 실패 근거를 조합한다.
+
+- exact 분류가 확인된 실패는 해당 `bidClsfcNo`에만 적용한다.
+- 공고 전체 요청임이 operation, request scope와 target 구조로 증명된 실패만 전체 분류에
+  적용한다.
+- target 없는 Window 실패는 원문 공고번호·차수와 업무유형이 실제 부모 공고와 일치할
+  때만 그 공고와 분류에 귀속한다.
+- direct target과 공고가 같고 분류·회차만 모순되면 target 소유권은 유지하되 모순된 raw
+  분류·회차 후보는 저장하지 않는다.
+- 원문의 공고가 direct target 공고와 다르면 failure의 target, 공고, 결과, 분류, 회차
+  귀속을 모두 비운다. 이 실패는 어느 공고나 분류의 화면 상태에도 다시 붙이지 않는다.
+- 과거 Run, `RESOLVED` 실패, 삭제된 payload·state·result는 현재 상태 근거에서 제외한다.
+
+실패의 `bid_clsfc_no`와 `rbid_no`는 nullable 보조 identity다. 기존 실패와 공고 전체 실패를
+추정값으로 backfill하지 않는다. 이 규칙으로 한 분류의 실패가 형제 분류에 전파되는 것을
+막으면서, 실제 공고 전체 실패는 전체 경고로 보존한다.
+
 ## 4. 두 가지 실행 경로
 
 ### 4.1 정기 재확인
