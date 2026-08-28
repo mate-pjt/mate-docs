@@ -1,303 +1,120 @@
-# ADR-0005 Window 기반 보강 수집과 Collection Run 사용
+# ADR-0005 Window 기반 수집과 Collection Run 사용
 
 ## 상태
 
 Accepted
 
-## 배경
+## 맥락과 문제
 
-Mate는 나라장터 공고를 추천 가능한 데이터로 만들기 위해 여러 원천 API를 함께 수집한다.
+나라장터의 공고 목록과 여러 보강 API는 일정 기간을 지정해 여러 건을 한꺼번에 조회할 수 있다. Mate의 정기 수집과 과거 데이터 백필에서 공고마다 API를 한 번씩 호출하면 공고 수에 비례해 호출량이 커지고, API 종류가 늘수록 복구 흐름도 복잡해진다.
 
-처음에는 공고 목록을 먼저 저장하고, 저장된 공고별로 후속 API를 하나씩 호출하는 방식이 이해하기 쉬워 보였다.
+기간 조회 응답에는 이번 실행에서 새로 발견한 공고뿐 아니라 다른 업무 종류나 기존 공고의 행이 함께 들어올 수 있다. 또한 어떤 공고가 보강 API 응답에 없을 때는 페이지 원본만으로 다음 상태를 구분할 수 없다.
 
-예:
+- 아직 다음 페이지를 수집하지 않았다.
+- 외부 호출 또는 Backend 처리가 실패했다.
+- 모든 페이지를 정상 처리했지만 그 공고의 행이 실제로 없었다.
 
-```text
-공고 A 저장
--> A의 면허제한 API 호출
+이 구분을 하려면 단순한 페이지 저장보다 큰 실행 경계가 필요하다.
 
-공고 B 저장
--> B의 면허제한 API 호출
+- **Window**: 외부 API에 요청한 시작 시각과 종료 시각의 범위
+- **Collection Run**: 같은 목적과 window를 공유하는 한 번의 수집 실행 묶음
+- **Operation**: run 안의 공고 목록, 면허제한 같은 이름 있는 수집 작업
+- **Readiness**: 해당 operation의 비동기 처리가 끝나 최종 완료 판단을 해도 되는지 보여 주는 조회 시점의 상태
 
-공고 C 저장
--> C의 면허제한 API 호출
-```
+## 검토한 대안
 
-이 방식은 특정 공고 하나를 다시 확인하거나 운영자가 수동 재처리할 때는 유용하다.
+### 모든 공고를 단건으로 수집
 
-하지만 주수집과 과거 데이터 백필에는 문제가 있다.
+특정 공고 한 건을 확인하거나 복구하기 쉽다. 그러나 정기 대량 수집과 백필에서는 호출량이 많고, 여러 보강 API의 진행 상태를 공고별로 조립해야 한다.
 
-- 공고 수만큼 API 호출이 늘어난다.
-- 과거 기간을 넓게 다시 수집하면 호출 수가 빠르게 커진다.
-- 후속 API 응답에 row가 없을 때, 아직 수집하지 않은 것인지, 실패한 것인지, 정말 데이터가 없는 것인지 구분하기 어렵다.
-- 면허제한, 참가가능지역, 기초금액처럼 여러 보강 API가 붙을수록 공고별 단건 호출 흐름이 복잡해진다.
+### 페이지 원본만 독립적으로 저장
 
-나라장터 보강 API 중 일부는 공고번호 기반 단건 조회뿐 아니라 `inqryBgnDt`, `inqryEndDt`, `pageNo`, `numOfRows` 같은 기간 window 기반 조회를 제공한다.
+각 API 응답은 보존할 수 있다. 하지만 모든 페이지를 끝까지 처리했다는 닫힘 신호가 없으므로, 응답에 없던 공고를 `미수집`과 `행 없음` 중 하나로 확정할 수 없다.
 
-따라서 Mate의 주수집은 공고 하나씩 후속 API를 호출하는 방식보다, 일정 시간 범위 window를 기준으로 한 번에 수집하는 방식이 더 적합하다.
+### Window와 Collection Run을 함께 사용
+
+대량 호출 수를 줄이고 한 실행의 대상과 종료 시점을 명시할 수 있다. 대신 Backend가 run과 operation 상태를 저장하고 Airflow가 명시적으로 완료를 알려야 한다.
 
 ## 결정
 
-대량 주수집과 백필은 window 기반으로 처리한다.
+정기 대량 수집과 백필의 기본 단위는 window다. 공고번호 기반 단건 조회는 수동 복구, 디버깅과 window 응답만으로 해결되지 않은 대상의 보완에 사용한다.
 
-공고별 단건 수집은 repair, debug, 운영자 수동 재처리 용도로 남긴다.
+Airflow는 실행을 시작할 때 다음 정보를 가진 collection run을 Backend에 만든다.
 
-Mate의 표준 수집 단위는 `collection run`이다.
+- 같은 논리 실행을 식별하는 멱등 key
+- 수집 모드와 window 시작·종료 시각
+- 이번 run에서 수행할 operation 목록
 
-`collection run`은 Airflow가 담당한 한 번의 수집 묶음이다.
+각 외부 API 페이지는 `collectionRunId`, operation과 페이지 식별 정보를 포함해 Backend에 전달한다. Backend는 중복 요청 key를 검사해 같은 논리 페이지를 중복 반영하지 않는다.
 
-예:
+한 operation의 흐름은 다음과 같다.
 
-```text
-collection run
--> window: 2026-07-07 10:00 ~ 10:29
--> operation 1: 공고 목록 수집
--> operation 2: 면허제한 수집
--> operation 3: 참가가능지역 수집
--> operation 4: 기초금액 수집
--> later: 첨부파일
-```
+1. Airflow가 외부 API의 모든 페이지를 Backend에 전달한다.
+2. Backend가 각 Source Payload를 비동기로 정규화한다. Source Payload는 외부 API에서 받은 원본 응답 묶음이다.
+3. Airflow가 readiness를 확인한다. 처리 중 Job이 있으면 기다리고, 전체 실패 Job이 있으면 성공 완료로 진행하지 않는다.
+4. 모든 처리가 끝나면 Airflow가 operation complete를 호출한다.
+5. Backend는 완료 DB transaction 안에서 조건을 다시 검사하고 operation과 run 상태를 확정한다. **Transaction**은 관련 변경을 모두 성공시키거나 모두 취소하는 저장 단위다.
 
-각 원천 API 작업은 `operation`으로 본다.
-
-예:
-
-| operation | 의미 |
-|---|---|
-| `BID_NOTICE_LIST` | 공고 목록 수집 |
-| `LICENSE_LIMIT` | 공고별 면허/업종 제한 수집 |
-| `PARTICIPATION_REGION` | 참가가능지역 수집 |
-| `BASE_AMOUNT` | 기초금액/예정가격 관련 정보 수집 |
-| `ATTACHMENT` | 첨부파일 수집 |
-
-Airflow는 각 operation의 모든 page 원본을 backend에 전달한 뒤 비동기 처리 상태를 확인한다. 모든 Job이 terminal 상태이고 전체 실패 Job이 없을 때 `operation complete`를 호출한다.
-
-`operation complete`는 "이 원천 API 작업의 모든 page를 끝까지 조회했고 backend 처리 결과도 확정됐다"는 선언이다.
-
-## 흐름
-
-주수집 흐름은 다음과 같다.
-
-```mermaid
-sequenceDiagram
-    participant A as Airflow
-    participant N as 나라장터
-    participant B as mate-backend
-
-    A->>B: collection run 생성
-    A->>N: 공고 목록 API window 조회
-    A->>B: 공고 목록 원문 JSON 저장 요청
-    B-->>A: 원본과 공통 Job 접수
-    B->>B: worker가 공고 기본 정보 비동기 정규화
-    A->>B: BID_NOTICE_LIST readiness 확인
-    A->>B: BID_NOTICE_LIST operation complete
-
-    A->>N: 면허제한 API 같은 window 조회
-    A->>B: 면허제한 원문 JSON 저장 요청
-    B-->>A: 원본과 공통 Job 접수
-    B->>B: worker가 면허제한과 공고-업종 색인 비동기 정규화
-    A->>B: LICENSE_LIMIT readiness 확인
-    A->>B: LICENSE_LIMIT operation complete
-    B->>B: row 없는 공고를 NO_ROWS로 확정
-```
-
-여기서 중요한 점은 원문 JSON 저장과 operation complete의 역할이 다르다는 것이다.
-
-| 구분 | 의미 |
-|---|---|
-| 원문 JSON 저장 | 특정 API page 응답을 backend에 보존했다는 뜻 |
-| readiness 확인 | 전달한 모든 page의 backend 처리가 끝났는지 확인하는 단계 |
-| operation complete | 모든 page 수집과 backend 처리가 끝났다는 선언 |
-
-원문 JSON 저장만으로는 "응답에 없던 공고"를 판단할 수 없다.
-
-operation complete가 있어야 backend가 이번 run의 기준 공고 목록과 후속 API 응답을 비교할 수 있다.
-
-## 통합 보강 응답의 처리 범위
-
-나라장터의 일부 보강 API는 기간으로 조회할 때 공사, 물품, 용역 공고를 함께 반환할 수 있다. 요청에 공사만 지정하는 조건이 없기 때문에, 공사 공고만 수집하는 collection run에도 다른 업무 공고 row가 섞일 수 있다.
-
-이때 backend는 `bsnsDivNm=공사` 같은 업무 종류 고정 조건으로 원문을 잘라내지 않는다. 처리 기준은 이번 collection run의 공고 목록인 `nara_collection_run_notices`다.
+Operation complete는 단순한 성공 로그가 아니라 “이 operation의 대상 집합이 닫혔다”는 선언이다. 공고 목록이 만든 run 기준 공고와 면허제한·참가가능지역 응답을 비교해 다음처럼 상태를 확정할 수 있다.
 
 ```text
-이번 run 공고: A, B, C
-보강 API 응답: A, B, D, E
+이번 run 기준 공고: A, B, C
+보강 API 응답:      A, C, D
 
-A, B -> 이번 run 대상이므로 정규화
-D, E -> 이번 run 밖이므로 원문에만 보존하고 정규화에서 제외
-C    -> operation complete 후 응답 row 없음(NO_ROWS)으로 확정
+A, C -> 이번 run 대상이고 응답 행이 있음: HAS_ROWS
+B    -> 모든 페이지를 처리했지만 응답 행이 없음: NO_ROWS
+D    -> 이번 run 대상 밖: 원본에는 보존하고 정규화 결과에서는 제외
 ```
 
-run 밖의 정상 item은 처리 실패가 아니다. 도메인 row와 failure row를 만들지 않으며, source payload의 원문 JSON에는 그대로 보존한다.
+`NO_ROWS`는 먼저 “이 collection run에서 해당 operation을 끝까지 처리했지만 원천 API 응답 행을 찾지 못했다”는 수집 상태다. 참가가능지역처럼 현재 제품 계약이 정상적인 0건을 `제한 없음`으로 표시하는 항목도 있지만, 이 표시 정책을 모든 operation의 법적 의미로 일반화하지 않는다.
 
-공고번호·차수 누락처럼 run 소속 여부를 판별할 수 없는 원본 형식 오류는 기존 item failure 정책을 유지한다. 응답 envelope 전체가 잘못된 경우에는 source payload 전체 실패로 기록한다.
+공고번호 같은 필수 식별자가 없어 run 소속 여부를 판단할 수 없는 행은 범위 밖 제외가 아니라 원본 item 실패다. 응답 전체 구조가 잘못된 경우에는 Source Payload 처리 실패로 남긴다.
 
-이 규칙을 사용하면 나중에 물품·용역 공고 수집을 추가하더라도 보강 처리 기준을 바꿀 필요가 없다. 해당 업무 공고를 같은 collection run의 공고 목록에 포함하기만 하면 된다.
+### 공고가 없는 정상 실행
 
-## 공고가 없는 빈 Collection Run
+신규 공고가 0건인 window도 정상 결과다. 다만 공고 목록 operation은 성공적으로 처리된 빈 Source Payload가 있어야 `실제로 0건이었다`고 확정할 수 있다.
 
-수집 window에 신규 공고가 0건인 것은 정상적인 실행 결과다. 다만 `nara_collection_run_notices`가 비어 있다는 사실만으로는 실제 공고가 없었던 것인지, 공고 목록 원문 처리에 실패한 것인지 구분할 수 없다.
+공고 목록이 0건으로 완료되면 면허제한과 참가가능지역은 외부 API 호출을 생략할 수 있다. 보강 대상이 없기 때문이다. 그래도 등록된 각 operation의 complete 호출은 생략하지 않는다. Backend가 공고 목록 완료만으로 나머지 operation을 암묵적으로 완료하지 않기 때문이다.
 
-따라서 `BID_NOTICE_LIST`를 0건으로 완료하려면 이번 run에 연결된 공고 목록 source payload가 존재하고, 모든 payload가 정상 처리됐으며, 원본 item 수의 합계가 0이어야 한다.
+### Operation마다 다른 대상 범위
 
-면허제한과 참가가능지역은 다르게 처리한다. 공고 목록이 정상적으로 0건 확정됐다면 보강할 대상이 없으므로 source payload 없이도 각 operation을 0건 `COMPLETED`로 완료할 수 있다.
+Collection run은 실행 추적 경계이지 모든 operation의 도메인 연결 범위를 같게 만드는 규칙은 아니다.
 
-backend가 공고 목록 완료 시 나머지 operation을 자동 완료하지는 않는다. Airflow는 외부 보강 API 호출을 생략할 수 있지만, 등록된 operation의 complete API는 각각 명시적으로 호출한다.
+- 면허제한과 참가가능지역은 이번 run의 기준 공고만 정규화한다.
+- 기초금액은 공고 등록보다 늦게 공개될 수 있으므로 공고번호와 차수로 기존 활성 공고까지 연결할 수 있다. 이때도 run은 원본 출처와 readiness 집계에 사용한다.
+- 구매품목과 개찰·낙찰 결과처럼 대상별 진행 상태가 필요한 operation은 run 안에 대상 snapshot이나 단계별 완료 조건을 추가한다. **Snapshot**은 실행 시작 시점의 대상 집합을 고정해 둔 기록이다.
 
-```text
-BID_NOTICE_LIST complete       -> 성공한 빈 목록 원문 필요
-LICENSE_LIMIT complete         -> 공고 0건이면 원문 없이 완료 가능
-PARTICIPATION_REGION complete  -> 공고 0건이면 원문 없이 완료 가능
-모든 operation complete        -> collection run COMPLETED
-```
+즉 공통 run 계약 위에 operation별 대상 선택과 완료 규칙을 둔다.
 
-공고 0건인 run에 면허제한 또는 참가가능지역 Job이 존재하는 상태는 정상적인 빈 실행이 아니다. 호출 순서가 꼬였거나 잘못된 원문이 접수된 모순 상태이므로 readiness와 complete 모두 내부 불변식 오류로 거부한다. 원본과 Job 이력은 보존하지만 정상 완료로 숨기지 않는다.
-
-## 기초금액이 현재 Run 공고 범위를 사용하지 않는 이유
-
-기초금액은 같은 Collection Run과 공통 Job 운영 원칙을 사용하지만, 공고 연결 범위는 면허제한·참가가능지역과 다르다.
-
-```text
-면허제한 / 참가가능지역
--> 현재 Run에서 수집한 공고 A, B, C만 정규화
-
-기초금액 / A
--> bidNtceNo + bidNtceOrd로 전체 활성 공고에서 연결
-```
-
-기초금액은 공고 등록보다 늦게 공개될 수 있다. 현재 Run에서 새로 발견한 공고뿐 아니라 이전 Run에서 저장한 공고를 10분 또는 하루 간격으로 다시 확인해야 한다. 따라서 `collectionRunId`를 공고 필터로 사용하면 정상적인 과거 공고 보완 데이터를 버리게 된다.
-
-`collectionRunId` 자체를 제거하지는 않는다.
-
-- 원문과 공통 Job이 어느 실행에서 생성됐는지 추적한다.
-- BASE_AMOUNT readiness와 operation complete를 집계한다.
-- 수집 실패 시 Run과 후속 operation을 닫는다.
-
-즉 기초금액에서는 **실행 추적 범위와 공고 연결 범위를 분리**한다. 이 예외는 기존 LICENSE_LIMIT/PARTICIPATION_REGION의 Run 범위 정책을 변경하지 않는다.
-
-기초금액 WINDOW 수집, 단건 재확인과 A 전용 복구의 backend 계약은 구현됐다. 실제 Airflow DAG 연결과 실행 주기는 MAT-42 범위이므로 이 ADR에서는 현재 운영 완료 상태로 간주하지 않는다.
-
-## 예시
-
-Airflow가 10:00~10:29 window를 수집했다고 하자.
-
-공고 목록 API 결과:
-
-```text
-A
-B
-C
-D
-```
-
-면허제한 API 결과:
-
-```text
-A의 면허제한 row
-C의 면허제한 row
-```
-
-이때 backend는 면허제한 API 응답만 보고 B와 D를 판단할 수 없다.
-
-가능성이 여러 가지이기 때문이다.
-
-- 아직 면허제한 API를 다 호출하지 않았다.
-- 일부 page 수집이 실패했다.
-- 면허제한 API에는 정말 B와 D row가 없다.
-
-Airflow가 `LICENSE_LIMIT` operation complete를 호출하면 backend는 다음처럼 확정할 수 있다.
-
-```text
-A -> LICENSE_LIMIT / HAS_ROWS
-B -> LICENSE_LIMIT / NO_ROWS
-C -> LICENSE_LIMIT / HAS_ROWS
-D -> LICENSE_LIMIT / NO_ROWS
-```
-
-`NO_ROWS`는 "법적으로 면허제한이 없다"는 최종 판단이 아니다.
-
-정확한 의미는 다음이다.
-
-```text
-이번 collection run의 LICENSE_LIMIT operation을 끝까지 조회했지만,
-나라장터 응답 안에는 이 공고의 면허제한 row가 없었다.
-```
-
-이 구분이 있어야 운영자가 나중에 실패, 미수집, row 없음 상태를 구분할 수 있다.
-
-## Airflow와 backend 책임
-
-Airflow의 책임:
-
-- 수집 window 결정
-- 나라장터 API 호출
-- pagination 처리
-- retry/backfill 실행
-- backend에 원문 JSON 전달
-- operation complete 호출
-
-backend의 책임:
-
-- collection run 저장
-- 원문 JSON 보존
-- 도메인 정규화
-- 공고별 보강 상태 확정
-- 실패 item 기록
-- 사용자 API와 추천 API가 사용할 조회 모델 제공
-
-Airflow는 Mate application schema에 직접 쓰지 않는다.
-
-backend를 통해 저장해야 DB 스키마 소유권, 도메인 정규화 규칙, 테스트 기준이 한 곳에 모인다.
-
-## 단건 수집의 위치
-
-공고별 단건 수집은 버리지 않는다.
-
-다만 주수집의 기본 경로로 보지 않는다.
-
-단건 수집은 다음 상황에서 사용한다.
-
-- 운영자가 특정 공고를 다시 수집하는 경우
-- 실패한 공고 하나를 수동으로 복구하는 경우
-- 개발자가 나라장터 응답을 디버깅하는 경우
-- repair DAG가 backend의 재처리 요청을 claim해서 처리하는 경우
-
-즉:
-
-```text
-주수집 / 백필 -> window 기반
-수동 복구 / 디버깅 -> 공고별 단건 기반
-```
-
-## 적용 범위
-
-공고 목록, 면허제한, 참가가능지역과 기초금액은 같은 collection run, 공통 Job과 readiness 원칙을 사용한다. 첨부파일 메타데이터·다운로드와 AI 파싱 결과도 이 패턴으로 확장한다.
-
-각 operation의 세부 도메인 해석은 별도 domain 문서에서 다룬다.
-
-이 ADR은 "어떤 수집 운영 패턴을 표준으로 삼을지"를 결정한다.
-
-## 결과
+## 결과와 트레이드오프
 
 좋아지는 점:
 
-- 대량 수집과 백필에서 API 호출 수를 줄일 수 있다.
-- Airflow UI에서 수집 단계가 operation 단위로 보인다.
-- backend가 row 없음 상태를 명확히 확정할 수 있다.
-- 면허제한, 참가가능지역, 기초금액이 같은 운영 모델을 공유한다.
-- repair/debug용 단건 수집과 주수집 경로가 분리된다.
+- 정기 수집과 백필의 외부 API 호출량을 줄일 수 있다.
+- 한 run 안에서 어느 operation이 대기·완료·실패했는지 추적할 수 있다.
+- `미수집`, `처리 실패`, `정상적인 행 없음`을 구분할 수 있다.
+- 같은 실행 key와 페이지 요청 key를 재사용해 Airflow 재시도를 멱등하게 처리할 수 있다.
+- 공통 실행 모델을 유지하면서 operation마다 다른 대상 선택 규칙을 적용할 수 있다.
 
 감수하는 점:
 
-- backend에 collection run과 operation 상태 관리가 필요하다.
-- Airflow는 원문 payload 저장뿐 아니라 operation complete도 호출해야 한다.
-- `NO_ROWS` 같은 상태는 "원천 API 응답 기준의 수집 상태"이지, 법적/업무적 최종 해석이 아님을 문서와 UI에서 분명히 해야 한다.
+- Backend에 run, operation, 대상 snapshot과 완료 불변식을 저장하는 상태 모델이 필요하다.
+- Airflow는 페이지 전달만이 아니라 readiness 확인과 명시적 complete 또는 failure 호출까지 책임져야 한다.
+- `NO_ROWS`를 법적·업무적 의미로 과장하지 않도록 조회 API와 운영 화면에서 수집 상태임을 분명히 해야 한다.
+- 늦게 공개되는 데이터는 현재 run 기준 공고만으로 연결할 수 없어 operation별 예외 규칙이 필요하다.
+
+## 검증과 근거
+
+- 현재 통합 공고 수집 DAG는 30분 window를 기준으로 공고 목록과 보강 operation을 한 collection run에 등록하고, 페이지 전달 뒤 각각 readiness와 complete를 거친다.
+- Backend는 같은 run key의 재요청을 기존 run으로 돌려주고, run·operation·페이지 중복과 완료 뒤 신규 원본 접수를 제한한다.
+- Readiness 구현은 처리 중·성공·부분 성공·실패 Job 수를 집계하고, 완료 시 transaction에서 같은 조건을 다시 검증한다.
+- Backend 테스트는 빈 공고 목록, 대상 없는 보강 작업, run 밖 item 제외, 처리 중 Job, 전체 실패 Job과 동시 완료 요청을 서로 다른 상태로 검증한다.
+- 기초금액, 구매품목과 개찰·낙찰 결과 구현은 공통 run을 사용하면서도 대상 snapshot과 완료 조건을 operation별로 확장한다.
 
 ## 관련 문서
 
-- [Airflow 데이터 파이프라인](../architecture/data-pipeline-airflow.md)
-- [Source Payload 정책](../architecture/source-payload-policy.md)
-- [ADR-0001 Airflow를 수집 경로로 사용](ADR-0001-use-airflow-for-collection.md)
-- [ADR-0003 Source Payload 부분 성공 처리](ADR-0003-source-payload-partial-success.md)
-- [공고 기초금액과 A값 도메인](../domain/bid-notice-base-amount.md)
-- [기초금액 비동기 처리와 운영 흐름](../architecture/base-amount-processing.md)
+- [나라장터 수집 Runtime 개요](../runtime/collection/overview.md)
+- [Source payload 처리](../runtime/collection/source-payload-processing.md)
+- [공고 보강 수집 operation](../runtime/collection/enrichment-operations.md)
+- [ADR-0001 Airflow를 주 수집 오케스트레이터로 사용](ADR-0001-use-airflow-for-collection.md)
+- [ADR-0006 Backend 소유 비동기 Source Payload 처리 Job 사용](ADR-0006-backend-owned-async-source-payload-processing.md)

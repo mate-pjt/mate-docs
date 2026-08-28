@@ -1,105 +1,43 @@
-# Use Case 시간 경계 원칙
+# Use case 시간 원천과 경계
 
 ## 문제 상황
 
-backend에서 jOOQ persistence adapter를 구현할 때 `Clock`을 adapter에 주입해 `created_at`, `updated_at`, `deleted_at` 같은 저장 시각을 만들기 쉽다.
+한 유스케이스에서 application service, persistence adapter와 DB가 각각 `now`를 만든다. 생성·갱신 시각, lease 만료와 외부 원천 시각이 모두 timestamp라는 이유로 같은 규칙을 적용하거나, 반대로 아무 계층에서나 현재 시각을 읽는다.
 
-처음에는 자연스러워 보인다. DB에 저장하는 값이고, adapter가 SQL을 만들기 때문이다.
+## 영향
 
-하지만 Mate의 backend 구조에서는 application service가 use case의 시작과 끝을 대표한다. 따라서 "이번 저장 작업이 언제 발생했는가"라는 판단은 persistence adapter보다 application service에 더 가깝다.
+- 하나의 상태 전이에 기록된 `created_at`, `updated_at`, event 시각이 미세하게 갈라진다.
+- Application server와 DB clock 차이 때문에 lease와 만료 판정이 흔들릴 수 있다.
+- 재시도할 때 원래 사건 시각과 재처리 시각이 섞인다.
+- 테스트마다 다른 clock과 DB 시간을 제어해야 해 경계값 검증이 불안정해진다.
 
-## 왜 헷갈리는가
+## 근본 원인
 
-시간 값에는 두 종류가 섞여 있다.
+Timestamp의 기술 타입은 같아도 의미와 권위 있는 시간 원천이 다르다.
 
-| 구분 | 예시 | 책임 위치 |
+| 시간의 의미 | 권위 있는 원천 | 예시 |
 |---|---|---|
-| use case 실행 시각 | `created_at`, `updated_at`, `deleted_at`, 처리 완료 시각 | application service |
-| 외부 원천이 제공한 업무 시각 | 나라장터 등록 일시, 변경 일시, 공고 시작/마감 일시 | application service에서 의미를 확정하고 persistence command로 전달 |
+| 유스케이스가 관찰한 사건 시각 | application의 `Clock` | 사용자가 취소한 시각, 처리 요청 시각 |
+| DB 동시성 판정 시각 | 같은 transaction의 database clock | lease claim, fencing, 만료된 job 선점 |
+| Persistence primitive 내부 기록 시각 | 그 primitive가 선택한 하나의 `Clock` 또는 DB clock | batch 저장의 동일한 `saved_at` |
+| 외부 원천의 업무 시각 | 외부 payload와 명시된 timezone | 공고 게시·변경·마감 시각 |
 
-adapter가 `Clock`을 직접 들고 있으면 다음 문제가 생긴다.
+문제는 `Clock`이 어느 계층에 있는가 자체가 아니라, 하나의 불변식에서 어떤 시각이 기준인지 결정하지 않은 것이다. DB 상태와 비교하면서 application server 시각을 쓰거나, 외부 원천 시각을 현재 처리 시각으로 덮으면 의미가 깨진다.
 
-- 저장 시각이 use case 경계 밖에서 결정된다.
-- service와 adapter가 각각 시간을 만들 수 있어 한 작업 안의 시간이 갈라질 수 있다.
-- 테스트에서 adapter마다 Clock bean을 별도로 덮어써야 한다.
-- 시간이 필요한 이유가 업무 흐름인지 DB 구현 세부사항인지 흐려진다.
+## 찾는 법
 
-## 최종 원칙
+1. 같은 call path의 `now()`, `CURRENT_TIMESTAMP`, DB clock 조회와 timestamp parameter를 모두 찾는다.
+2. 각 timestamp를 사건 시각, 처리 시각, 동시성 판정 시각, 외부 원천 시각으로 이름 붙인다.
+3. 하나의 상태 전이 또는 batch 안에서 현재 시각을 여러 번 읽는지 확인한다.
+4. Lease와 만료 조건의 비교 양쪽이 같은 clock 기준인지 확인한다.
+5. 재시도 테스트에서 최초 사건 시각이 보존되고 새 시도 시각만 갱신되는지 확인한다.
 
-Mate backend에서는 기본적으로 application service가 use case 실행 시각을 결정한다.
+## 재발 방지
 
-```text
-Application Service
--> Clock으로 savedAt 생성
--> output port command 또는 parameter로 savedAt 전달
--> Persistence Adapter는 받은 시각을 DB에 저장
-```
-
-persistence adapter는 현재 시각을 직접 만들지 않는다.
-
-예외는 DB 자체 기능을 명시적으로 사용하기로 한 경우다. 예를 들어 모든 row의 audit timestamp를 database default나 trigger로 통일하기로 한 테이블은 adapter가 시간을 만들지 않고 DB에 맡길 수 있다. 이 경우에도 "DB가 시간을 만든다"는 정책을 schema와 문서에 명확히 남긴다.
-
-## 코드 예시
-
-좋은 방향:
-
-```kotlin
-@Service
-@Transactional(readOnly = true)
-class IndustryMasterService(
-    private val industryMasterPort: IndustryMasterPort,
-    private val clock: Clock,
-) {
-    @Transactional
-    fun upsertAll(commands: List<IndustryMasterUpsertCommand>): IndustryMasterUpsertResult {
-        val savedAt = OffsetDateTime.now(clock)
-
-        return industryMasterPort.saveAll(
-            commands = commands.map { it.toSaveCommand(clock.zone) },
-            savedAt = savedAt,
-        ).toUpsertResult()
-    }
-}
-```
-
-adapter는 받은 값을 저장만 한다.
-
-```kotlin
-class IndustryMasterPersistenceAdapter(
-    private val dsl: DSLContext,
-) : IndustryMasterPort {
-    override fun saveAll(
-        commands: List<IndustryMasterSaveCommand>,
-        savedAt: OffsetDateTime,
-    ): IndustryMasterSaveResult {
-        // savedAt을 created_at, updated_at, deleted_at에 사용한다.
-    }
-}
-```
-
-피해야 할 방향:
-
-```kotlin
-class IndustryMasterPersistenceAdapter(
-    private val dsl: DSLContext,
-    private val clock: Clock,
-) {
-    fun saveAll(commands: List<IndustryMasterSaveCommand>) {
-        val savedAt = OffsetDateTime.now(clock)
-    }
-}
-```
-
-## 체크리스트
-
-새 persistence adapter를 만들 때 확인한다.
-
-- `Clock`이 adapter에 들어가 있지 않은가?
-- `OffsetDateTime.now(clock)`, `LocalDateTime.now(clock)`이 adapter 안에 있지 않은가?
-- 한 use case에서 여러 table을 저장한다면 같은 `savedAt`을 공유하는가?
-- 외부 원천 일시는 application command에서 의미를 확정하고 persistence command로 넘기는가?
-- DB default나 trigger로 시간을 만들기로 했다면 schema와 문서에 그 정책이 남아 있는가?
-
-## 기억할 문장
-
-Use case의 시간은 application service가 결정한다. Persistence adapter는 시간을 판단하지 않고, 받은 시간을 저장한다.
+- 유스케이스 전체가 공유해야 하는 사건 시각은 application에서 한 번 읽어 command로 전달한다.
+- Row lock, lease와 fencing처럼 DB 현재 상태와 원자적으로 비교해야 하는 시각은 같은 transaction의 database clock을 사용한다.
+- Persistence primitive가 자체 audit 시각을 소유한다면 작업 시작에 한 번만 읽고 모든 관련 row에 재사용한다.
+- 외부 원천 시각은 timezone과 의미를 확정해 별도 field로 전달하며 수집·저장 시각으로 대체하지 않는다.
+- Helper가 임의로 현재 시각을 만들지 않게 `occurredAt`, `savedAt`, `databaseNow`처럼 의미가 드러나는 parameter를 전달한다.
+- Application clock은 fixed clock으로 경계값을 테스트하고, DB clock 기반 동시성은 실제 PostgreSQL transaction test로 검증한다.
+- 어떤 계층이 시간을 만들었는지만 검사하지 말고, 선택한 시간 원천이 해당 불변식과 재시도 계약에 맞는지 review한다.
