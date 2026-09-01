@@ -407,9 +407,9 @@ flowchart TD
 
 이 순서를 따르면 “Airflow 호출 실패”, “원문 접수 후 Worker 실패”, “정규화 완료 후 operation 종료 실패”를 구분할 수 있다.
 
-## 16. 면접에서 1분으로 설명한다면
+## 16. 운영 요약
 
-> 외부 API 수집을 단순 cron 호출로 끝내지 않고 Airflow와 Backend의 실행 장부를 연결했습니다. 5분마다 최근 10분을 조회해 경계 누락을 줄이고, requestKey 멱등성으로 겹친 데이터의 중복 반영을 막았습니다. 원문은 Backend에 먼저 보존하고 비동기 Job으로 정규화하며, Airflow는 reschedule Sensor로 worker를 점유하지 않고 readiness를 확인합니다. HTTP 재시도, Backend Job 재시도, 업무 대상 재확인 backoff를 서로 다른 계층으로 분리했고, page 전체 실패와 item 부분 실패를 구분해 operation을 COMPLETED, PARTIALLY_FAILED, FAILED로 확정합니다. 모든 나라장터 Task는 공용 Pool을 사용해 여러 DAG의 전체 동시 호출 수도 제한했습니다.
+외부 API 수집은 단순 cron 호출로 끝내지 않고 Airflow와 Backend의 실행 장부를 연결한다. 5분마다 최근 10분을 조회해 경계 누락을 줄이고, requestKey 멱등성으로 겹친 데이터의 중복 반영을 막는다. 원문은 Backend에 먼저 보존하고 비동기 Job으로 정규화하며, Airflow는 reschedule Sensor로 worker를 점유하지 않고 readiness를 확인한다. HTTP 재시도, Backend Job 재시도, 업무 대상 재확인 backoff를 서로 다른 계층으로 분리하고, page 전체 실패와 item 부분 실패를 구분해 operation을 COMPLETED, PARTIALLY_FAILED, FAILED로 확정한다. 모든 나라장터 Task는 공용 Pool을 사용해 여러 DAG의 전체 동시 호출 수도 제한한다.
 
 ## 17. 결론
 
@@ -434,4 +434,3 @@ Mate의 선택은 가장 복잡하거나 이론적으로 가장 높은 성능을
 - [Apache Airflow Pools](https://airflow.apache.org/docs/apache-airflow/stable/administration-and-deployment/pools.html)
 - [Apache Airflow Priority Weights](https://airflow.apache.org/docs/apache-airflow/stable/administration-and-deployment/priority-weight.html)
 - `mate-pipelines/docs/reference/nara/조달청_OpenAPI참고자료_나라장터_입찰공고정보서비스_1.2.docx`
-- `mate-pipelines/implementation_plan.md` (`MAT-42`)

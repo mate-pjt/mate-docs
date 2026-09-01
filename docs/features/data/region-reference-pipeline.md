@@ -15,7 +15,7 @@ Mate의 지역 필터는 나라장터 참가가능지역을 기준으로 동작�
 
 따라서 Mate는 원문 지역명을 덮어쓰지 않고, 현재 지역을 선택했을 때 과거 지역까지 검색 대상을 확장하는 구조를 둔다.
 
-## 현재 만든 산출물
+## 검증용 산출물
 
 초기 검증을 위해 CSV seed를 만들었다.
 
@@ -38,17 +38,9 @@ region_search_mapping_evidence_seed.csv
 -> 매핑 후보가 생긴 근거 목록
 ```
 
-현재 기준 결과:
-
-```text
-지역 마스터 후보: 575건
-검색 매핑 후보: 206건
-검색 매핑 근거: 781건
-```
-
 ## 사용한 원천 데이터
 
-현재 스크립트는 다음 자료를 조합한다.
+seed 생성 스크립트는 다음 자료를 조합한다.
 
 ```text
 KIKmix 말소코드 포함 엑셀
@@ -82,7 +74,7 @@ HWP/HWPX/알 수 없는 바이너리 첨부는 자동 파싱하지 않는다. �
 전남광주통합특별시 동구 <- 광주광역시 동구
 ```
 
-현재 통합 seed에는 `A_TO_E_INSTITUTION` 방식으로 추출한 행만 사용한다.
+통합 seed에는 `A_TO_E_INSTITUTION` 방식으로 추출한 행만 사용한다.
 
 ### 3. KIKmix 하위 법정동 겹침
 
@@ -97,7 +89,7 @@ HWP/HWPX/알 수 없는 바이너리 첨부는 자동 파싱하지 않는다. �
 전라남도 순천시 <- 전라남도 승주군
 ```
 
-현재 기준:
+후보 생성 기준:
 
 ```text
 하위 법정동 겹침 수 >= 5
@@ -178,9 +170,9 @@ Airflow가 공식 자료 확인
 search_region_code + "__" + target_region_code
 ```
 
-## 운영 상태
+## 후보 검수 정책
 
-현재 seed는 모두 후보 상태다.
+생성된 seed는 모두 후보 상태로 등록한다.
 
 ```text
 review_status = NEEDS_REVIEW
@@ -196,20 +188,12 @@ DB에 넣을 수 있는 후보이지만,
 
 운영 검색에는 승인된 매핑만 사용한다.
 
-## 후속 구현 작업
+## 운영 시 책임 경계
 
-다음 구현은 이 순서가 좋다.
-
-```text
-1. backend에 regions seed import/upsert 추가
-2. region_search_mappings 후보 저장 추가
-3. region_search_mapping_evidences 저장 추가
-4. 승인된 매핑만 사용하는 검색 확장 쿼리 구현
-5. Airflow가 CSV 대신 backend internal API로 후보/evidence 전송
-6. 관리자 검수 화면 또는 최소 운영 명령 추가
-```
-
-1차에서는 관리자 UI가 없어도 된다. 대신 DB에서 검수 상태를 바꿀 수 있는 운영 명령이나 internal API는 필요하다.
+- Backend는 `regions` seed와 검색 매핑 후보·근거를 멱등하게 저장한다.
+- Airflow는 생성한 후보와 근거를 Backend internal API로 전달한다.
+- 검색 확장 쿼리는 승인된 매핑만 사용한다.
+- 운영자는 관리자 화면 또는 제한된 운영 명령으로 검수 상태를 변경한다.
 
 ## 주의점
 

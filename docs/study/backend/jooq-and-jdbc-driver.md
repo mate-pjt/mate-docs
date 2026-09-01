@@ -1,6 +1,6 @@
 # jOOQ와 JDBC Driver
 
-## 1. 왜 공부했나
+## 1. 적용 배경
 
 Mate backend는 JPA를 제거하고 jOOQ 중심으로 전환하기로 했다.
 
@@ -53,7 +53,3 @@ jOOQ를 쓴다고 JDBC가 없어지는 것이 아니다.
 jOOQ는 JDBC 위에서 동작한다.
 
 Connection Pool은 여전히 HikariCP 같은 DataSource가 담당한다.
-
-## 8. 면접 답변
-
-"jOOQ는 ORM이라기보다 타입 안전한 SQL DSL에 가깝습니다. SQL 생성과 결과 매핑을 도와주지만, 실제 DB 통신은 JDBC Driver가 담당합니다. 저는 Mate 프로젝트에서 JSONB, batch upsert, 복합키 처리가 중요했기 때문에 JPA보다 jOOQ가 적합하다고 판단했습니다."

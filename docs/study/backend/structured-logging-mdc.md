@@ -1,6 +1,6 @@
 # 구조화 로깅과 MDC
 
-## 1. 왜 공부했나
+## 1. 적용 배경
 
 Mate는 Airflow 수집, backend ingest, 정규화, 추천 API처럼 여러 단계가 이어지는 흐름이 많다.
 
@@ -52,7 +52,3 @@ Airflow에서 backend ingest API를 호출할 때 request key나 correlation id�
 사업자등록번호, 이메일, 전화번호, API token, 원본 payload의 민감 필드는 마스킹하거나 제외해야 한다.
 
 비동기 처리에서는 thread가 바뀌기 때문에 MDC가 자동 전파되지 않을 수 있다. executor 설정에서 MDC 전파가 필요한지 확인해야 한다.
-
-## 7. 면접 답변
-
-"운영에서 중요한 것은 에러가 발생했다는 사실보다 어떤 요청과 어떤 batch에서 발생했는지 추적할 수 있는 것입니다. 그래서 traceId, requestKey, payloadId 같은 값을 구조화 로그 필드로 남기고, MDC를 통해 같은 요청의 로그를 연결하는 방식을 고려했습니다."

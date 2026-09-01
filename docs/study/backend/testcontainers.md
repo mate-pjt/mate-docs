@@ -1,6 +1,6 @@
 # Testcontainers 작동 원리
 
-## 1. 왜 공부했나
+## 1. 적용 배경
 
 Mate backend는 PostgreSQL을 중심으로 동작한다.
 
@@ -438,25 +438,7 @@ Mate에서는 다음 영역에 Testcontainers가 적합하다.
 - 새 migration이 빈 PostgreSQL DB에 처음부터 적용되는지
 - column type, index, constraint가 JPA 없이도 정확히 생성되는지
 
-## 11. 면접 답변
-
-"저는 DB 의존성이 중요한 통합 테스트에서 H2 대신 Testcontainers를 사용하려고 했습니다. Testcontainers는 DB를 mock으로 흉내 내는 것이 아니라 Docker daemon을 통해 실제 PostgreSQL container를 띄우고, Spring datasource를 그 container의 mapped port로 동적으로 연결합니다. 그래서 JSONB, constraint, Flyway migration, jOOQ SQL처럼 실제 PostgreSQL dialect가 중요한 부분을 운영 환경에 가깝게 검증할 수 있습니다. 다만 container start 비용이 있으므로 모든 테스트가 아니라 repository와 persistence 경계의 통합 테스트에 집중해서 사용하는 것이 좋다고 봅니다."
-
-## 12. 블로그 글감
-
-제목 후보:
-
-- H2 대신 Testcontainers를 쓰는 이유
-- Testcontainers는 DB Mock이 아니다
-- Spring Boot 테스트에서 PostgreSQL container가 뜨기까지
-
-핵심 메시지:
-
-- 테스트 신뢰도는 실제 운영 의존성과 얼마나 가까운지에 크게 좌우된다.
-- Testcontainers는 느리지만 DB 경계의 거짓 양성(false positive)을 줄여준다.
-- H2와 Testcontainers는 경쟁 관계라기보다 테스트 목적에 따라 선택하는 도구다.
-
-## 13. 관련 문서
+## 11. 관련 문서
 
 - [jOOQ와 JDBC Driver](jooq-and-jdbc-driver.md)
 - [Source Payload Normalization](../../features/backend/source-payload-normalization.md)

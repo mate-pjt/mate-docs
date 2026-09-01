@@ -98,13 +98,13 @@ Airflow task 이름은 기술적인 이름이지만, 실제 의미는 "외부 �
 
 페이지 원문은 `sync_bid_notice_page`의 실행 메모리에만 잠시 존재한다. 첫 페이지는 나머지 페이지 수를 계산하기 위한 `pageNo`, `totalCount`만 XCom에 남기고, 나머지 mapped 페이지 Task는 값을 반환하지 않는다. 따라서 Airflow metadata DB에는 업무 원문이 복제되지 않으며, 원문 보존 책임은 backend에만 남는다.
 
-## 보강 API 수집 메모
+## 보강 API 수집 원칙
 
 면허제한, 참가가능지역, 기초금액은 공고별 단건 호출만 전제로 설계하지 않는다.
 
-나라장터 입찰공고정보서비스 문서상 이들 operation은 `bidNtceNo` 기반 단건 조회뿐 아니라 `inqryBgnDt`, `inqryEndDt`, `pageNo`, `numOfRows` 기반 기간 조회 흐름도 가진다. 따라서 대량 수집은 공고번호를 하나씩 넣는 방식이 아니라 기간 window 단위 pagination으로 검토한다.
+나라장터 입찰공고정보서비스 문서상 이들 operation은 `bidNtceNo` 기반 단건 조회뿐 아니라 `inqryBgnDt`, `inqryEndDt`, `pageNo`, `numOfRows` 기반 기간 조회 흐름도 가진다. 따라서 대량 수집은 공고번호를 하나씩 넣는 방식이 아니라 기간 window 단위 pagination을 사용한다.
 
-향후 이 영역을 설계할 때의 기본 방향은 다음과 같다.
+기본 책임은 다음과 같다.
 
 ```text
 Airflow
@@ -118,7 +118,7 @@ Backend
 -> 일부 item 매핑 실패는 별도 실패 기록 또는 부분 성공 상태로 관리
 ```
 
-이 메모의 기본 방향은 MAT-26/MAT-27에서 `collection run + operation complete` 구조로 확정했다. 면허제한을 먼저 적용하고, 참가가능지역과 기초금액도 같은 운영 모델로 확장한다.
+면허제한, 참가가능지역과 기초금액은 모두 `collection run + operation complete` 운영 모델을 공유한다.
 
 ## Collection Run과 Operation Complete
 
@@ -131,7 +131,7 @@ collection run
 -> window: 2026-07-07 10:00 ~ 10:29
 -> operation 1: 공고 목록 수집
 -> operation 2: 면허제한 수집
--> later: 참가가능지역, 기초금액, 첨부파일
+-> operation 3+: 참가가능지역, 기초금액 등
 ```
 
 `operation complete`는 그 run 안에서 특정 원천 API 작업이 끝났다는 선언이다.
@@ -256,7 +256,7 @@ flowchart TD
 
 나라장터 구조화 API에 없는 조건이 첨부파일에 들어 있을 수 있다.
 
-단, 첨부파일은 용량과 비용이 커질 수 있으므로 1차에서는 전체 다운로드를 후순위로 둔다.
+첨부파일은 용량과 비용이 크므로 구조화 API 수집 경로와 분리된 비동기 파이프라인에서 처리한다.
 
 저장 후보:
 
@@ -493,9 +493,9 @@ Backend ingest API는 같은 요청이 여러 번 와도 안전해야 한다.
 
 그래서 `requestKey`와 source payload 상태 관리가 필요하다.
 
-## 1차 구현 범위
+## 수집 경로의 책임 범위
 
-1차에서 한다.
+이 수집 경로가 소유한다.
 
 - 나라장터 공고 목록 수집 DAG
 - backend ingest API 호출
@@ -507,13 +507,13 @@ Backend ingest API는 같은 요청이 여러 번 와도 안전해야 한다.
 - requestKey 기반 중복 방지
 - collectionMode 저장
 
-1차에서 후순위로 둔다.
+별도 흐름이 소유한다.
 
-- 첨부파일 전체 다운로드
-- AI 자격조건 파싱
-- 추천 색인 별도 materialized table
-- Airflow에서 DB 직접 적재
-- 복잡한 운영자 재처리 UI
+- 첨부파일 다운로드와 텍스트·AI 분석
+- 추천용 파생 색인
+- 운영자 재처리 UI
+
+Airflow에서 DB로 직접 적재하는 경로는 두지 않는다.
 
 ## 관련 문서
 
