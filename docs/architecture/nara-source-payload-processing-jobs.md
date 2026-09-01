@@ -445,21 +445,6 @@ Airflow readiness
 
 현재 요구에 필요한 무결성을 유지하면서 앞으로 API 종류가 늘어날 때 중복을 줄이는 균형점이다.
 
-## 블로그로 정리할 때의 추천 구성
-
-1. 외부 API 원본 저장과 비동기 처리 상태가 섞이면서 생긴 문제
-2. 하나의 공통 원본 테이블과 도메인별 상태 복제 대안 비교
-3. 공통 Job + 도메인 원본 구조
-4. 실제 row가 저장되는 과정
-5. `UPDATE ... RETURNING` 동시성 제어
-6. processing token과 stale worker
-7. 짧은 트랜잭션 경계
-8. bounded queue와 DB connection 관계
-9. 장애 복구와 부분 성공
-10. 테스트로 증명한 불변식과 운영 지표
-
-운영 지표가 쌓이면 실제 처리 시간, 재시도 횟수와 대기열 포화 사례를 예시에 보강한다.
-
 ## 관련 문서
 
 - [Source Payload 정책](source-payload-policy.md)

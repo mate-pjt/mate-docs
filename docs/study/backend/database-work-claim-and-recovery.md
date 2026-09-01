@@ -849,9 +849,9 @@ broker를 도입해도 DB의 멱등성과 상태 관리는 사라지지 않는�
 
 정상 claim에서는 하나만 계산한다. 다만 timeout이 너무 짧아 실행 중인 작업을 stale로 오판하면 새로운 worker가 재선점하여 잠시 계산이 겹칠 수 있다. token과 멱등 저장이 최종 결과를 보호한다.
 
-## 22. 면접에서 1분 안에 설명한다면
+## 22. 운영 요약
 
-> 여러 서버가 같은 비동기 작업을 중복 처리하지 않도록 PostgreSQL의 조건부 UPDATE를 작업 claim으로 사용했습니다. `RECEIVED` 상태인 row를 `PROCESSING`으로 바꾸는 UPDATE에 성공한 worker만 처리하며, 같은 row를 동시에 수정하면 PostgreSQL이 row 단위로 직렬화하고 뒤의 UPDATE가 조건을 다시 평가하므로 한 worker만 성공합니다. 각 claim에는 UUID processing token을 발급하고 완료 UPDATE에서도 token을 확인해, timeout 후 재선점된 작업을 이전 worker가 덮어쓰지 못하게 했습니다. 서버 종료나 event 유실로 남은 `RECEIVED`, 오래된 `PROCESSING`, 재시도 시각이 지난 `RETRY_WAIT`은 recovery scheduler가 다시 제출합니다. ShedLock은 여러 인스턴스의 scheduler 중복 실행을 줄이고, 실제 정확성은 payload별 DB claim과 멱등한 upsert가 보장합니다.
+여러 서버가 같은 비동기 작업을 중복 처리하지 않도록 PostgreSQL의 조건부 UPDATE를 작업 claim으로 사용한다. `RECEIVED` 상태인 row를 `PROCESSING`으로 바꾸는 UPDATE에 성공한 worker만 처리하며, 같은 row를 동시에 수정하면 PostgreSQL이 row 단위로 직렬화하고 뒤의 UPDATE가 조건을 다시 평가하므로 한 worker만 성공한다. 각 claim에는 UUID processing token을 발급하고 완료 UPDATE에서도 token을 확인해, timeout 후 재선점된 작업을 이전 worker가 덮어쓰지 못하게 한다. 서버 종료나 event 유실로 남은 `RECEIVED`, 오래된 `PROCESSING`, 재시도 시각이 지난 `RETRY_WAIT`은 recovery scheduler가 다시 제출한다. ShedLock은 여러 인스턴스의 scheduler 중복 실행을 줄이고, 실제 정확성은 payload별 DB claim과 멱등한 upsert가 보장한다.
 
 ## 23. 핵심 정리
 

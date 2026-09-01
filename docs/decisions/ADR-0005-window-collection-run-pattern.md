@@ -175,7 +175,7 @@ PARTICIPATION_REGION complete  -> 공고 0건이면 원문 없이 완료 가능
 
 즉 기초금액에서는 **실행 추적 범위와 공고 연결 범위를 분리**한다. 이 예외는 기존 LICENSE_LIMIT/PARTICIPATION_REGION의 Run 범위 정책을 변경하지 않는다.
 
-기초금액 WINDOW 수집, 단건 재확인과 A 전용 복구의 backend 계약은 구현됐다. 실제 Airflow DAG 연결과 실행 주기는 MAT-42 범위이므로 이 ADR에서는 현재 운영 완료 상태로 간주하지 않는다.
+기초금액은 WINDOW 수집, 단건 재확인과 A 전용 복구를 같은 Collection Run 추적 모델로 연결한다. 실제 실행 주기와 배포 상태는 이 ADR이 아니라 코드, 운영 설정과 Linear가 소유한다.
 
 ## 예시
 

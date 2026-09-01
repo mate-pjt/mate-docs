@@ -51,16 +51,16 @@ Airflow가 DB에 직접 쓰지 않고 backend API를 거치는 이유는 다음�
 
 ## 3. 수집하는 나라장터 API
 
-현재와 가까운 후속 범위에서 사용하는 주요 operation은 다음과 같다.
+나라장터 수집에서 사용하는 주요 operation과 책임은 다음과 같다.
 
-| 데이터 | 나라장터 operation | 무엇을 얻는가 | 현재 위치 |
+| 데이터 | 나라장터 operation | 무엇을 얻는가 | 책임 경계 |
 |---|---|---|---|
-| 공사 공고 목록 | `getBidPblancListInfoCnstwk` | 공고번호, 공고명, 기관, 기간, 금액 등 | Airflow + Backend 구현 |
-| 면허제한 | `getBidPblancListInfoLicenseLimit` | 제한그룹, 제한순번, 요구 업종/면허, 허용업종 | Airflow + Backend 구현 |
-| 참가가능지역 | `getBidPblancListInfoPrtcptPsblRgn` | 공고별 참가가능지역명 | Backend 구현, Airflow MAT-11 후속 |
-| 업종·근거법규 | `getIndstrytyBaseLawrgltInfoList` | 업종코드, 업종명, 분류, 근거법규 | Airflow + Backend 구현 |
-| 기초금액 | 관련 입찰공고정보 operation | 기초금액과 예정가격 관련 값 | 후속 설계 |
-| 물품·용역 공고 | 업무별 목록 operation | 물품·용역 공고 기본 정보 | MAT-35 후속 |
+| 공사 공고 목록 | `getBidPblancListInfoCnstwk` | 공고번호, 공고명, 기관, 기간, 금액 등 | Airflow 수집, Backend 원문 보존·정규화 |
+| 면허제한 | `getBidPblancListInfoLicenseLimit` | 제한그룹, 제한순번, 요구 업종/면허, 허용업종 | Airflow 수집, Backend 원문 보존·정규화 |
+| 참가가능지역 | `getBidPblancListInfoPrtcptPsblRgn` | 공고별 참가가능지역명 | Airflow 수집, Backend 원문 보존·지역 매핑 |
+| 업종·근거법규 | `getIndstrytyBaseLawrgltInfoList` | 업종코드, 업종명, 분류, 근거법규 | Airflow 수집, Backend 원문 보존·정규화 |
+| 기초금액 | 관련 입찰공고정보 operation | 기초금액과 예정가격 관련 값 | Airflow window·재확인, Backend 원문 보존·정규화 |
+| 물품·용역 공고 | 업무별 목록 operation | 물품·용역 공고 기본 정보 | 업무별 operation으로 수집하고 공통 원문 계약으로 전달 |
 
 공고 목록 API는 공사·물품·용역이 나뉘지만, 면허제한과 참가가능지역 같은 보강 API는 기간 조회 시 여러 업무 종류가 섞여 올 수 있다.
 
@@ -617,7 +617,7 @@ item으로 나눠 처리할 수 없으면 payload 전체를 `FAILED`로 둔다. 
 - 일반 공고 payload는 processing token, attempt count, `RETRY_WAIT`, `next_retry_at`으로 stale worker와 재시도를 관리한다.
 - 면허제한은 현재 ingest 요청에서 원본 저장과 정규화를 함께 수행한다.
 - 참가가능지역은 원본 commit 후 내부 이벤트로 비동기 정규화를 시작한다.
-- 참가가능지역이 `RECEIVED`에 오래 머무는 복구 경로는 MAT-32 후속 작업이다.
+- 참가가능지역이 `RECEIVED`에 오래 머무르면 저장된 원문과 공통 Job을 기준으로 재처리하는 복구 대상이다.
 
 ### 백필과 수동 복구
 
@@ -659,7 +659,7 @@ PARTICIPATION_REGION complete(0건)
 
 Backend가 목록 완료 시 나머지 operation을 몰래 완료하지 않는다. 각 작업의 상태 전이를 Airflow와 operation 테이블에서 확인할 수 있게 한다.
 
-이 정책은 MAT-33에서 구현하는 승인된 설계다.
+목록 0건은 실패가 아니며, 각 operation이 0건 완료를 명시적으로 기록해야 한다.
 
 ## 17. 공고 하나가 저장되는 실제 예
 
@@ -753,32 +753,7 @@ erDiagram
     BID_NOTICES ||--o{ BID_NOTICE_ENRICHMENT_STATUSES : tracks
 ```
 
-## 19. 현재 구현 상태와 다음 순서
-
-문서 작성 시점 기준 큰 흐름은 다음과 같다. 실시간 상태는 Linear를 기준으로 한다.
-
-### 구현됨
-
-- 공사 공고 목록 page 수집과 원본 저장
-- 공고 기본 정보 정규화
-- 업종 마스터 원본 저장과 정규화
-- 면허제한 window 수집과 조건/검색 색인 저장
-- collection run과 operation complete
-- 참가가능지역 backend 원본·지역 매핑·실패 모델
-- 통합 보강 응답을 run 공고 범위로 제한(MAT-34)
-
-### 진행 중
-
-- 공고 0건 collection run 정상 완료(MAT-33)
-
-### 다음
-
-- Airflow 참가가능지역 window 수집(MAT-11)
-- 참가가능지역 async 처리 복구(MAT-32)
-- 기초금액 수집
-- 물품·용역 공고 공통 수집 구조(MAT-35)
-
-## 20. 관련 문서
+## 19. 관련 문서
 
 - [공고 도메인](../../domain/bid-notice.md)
 - [공고 추천 도메인과 데이터 적재 흐름](../../domain/bid-notice-recommendation-flow.md)

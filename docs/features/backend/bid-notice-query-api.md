@@ -137,4 +137,3 @@ Swagger UI 렌더링이나 문서 자동화 검증이 필요하면 inspect workf
 - [공고 추천 도메인과 데이터 적재 흐름](../../domain/bid-notice-recommendation-flow.md)
 - [공고 기초금액과 A값 도메인](../../domain/bid-notice-base-amount.md)
 - [Backend jOOQ 정책](../../architecture/backend-jooq.md)
-- [bid-notice-query-api archived workboard](../../../workboard/bid-notice-query-api.md)

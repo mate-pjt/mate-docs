@@ -20,8 +20,9 @@ Mate 프로젝트의 공유 지식 저장소입니다.
 - `docs/decisions`: 중요한 결정의 배경과 결론
 - `docs/features`: Mate 기능의 목적, 요구사항 해석, 핵심 설계, 구현 흐름, 테스트 전략
 - `docs/lessons`: 문제 해결, 트러블슈팅, 재발 방지 원칙
-- `docs/study`: 기술 개념 학습, 면접 답변, 블로그 초안
-- `workboard`: Linear 도입 전 사용하던 과거 진행판 archive
+- `docs/study`: 서비스 기술 개념, 내부 동작과 운영·디버깅 가이드
+
+진행판, 일정표, 백로그와 완료 보고서는 이 저장소에 두지 않는다. 과거 작업 내용은 Git과 PR 이력에서 확인한다.
 
 ## 독자 기준
 
@@ -34,7 +35,7 @@ Mate 프로젝트의 공유 지식 저장소입니다.
 이 폴더를 Obsidian에서 vault로 열면 됩니다.
 
 ```text
-Open folder as vault -> /Users/sanghoon/Desktop/shoon/project/mate/mate-docs
+Open folder as vault -> <local-path>/mate-docs
 ```
 
 Markdown 파일 기반이므로 Codex, Claude, GitHub, Obsidian이 모두 같은 문서를 읽을 수 있습니다.
