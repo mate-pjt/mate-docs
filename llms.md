@@ -23,6 +23,7 @@
 - [Repo 구조와 역할](docs/architecture/repo-structure.md)
 - [Airflow 데이터 파이프라인](docs/architecture/data-pipeline-airflow.md)
 - [Backend jOOQ 정책](docs/architecture/backend-jooq.md)
+- [사용자 알림 실시간 변경 신호](docs/architecture/account-notification-realtime.md)
 - [Source Payload 정책](docs/architecture/source-payload-policy.md)
 - [나라장터 원본 처리 Job 아키텍처](docs/architecture/nara-source-payload-processing-jobs.md)
 - [기초금액 비동기 처리와 운영 흐름](docs/architecture/base-amount-processing.md)
