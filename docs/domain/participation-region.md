@@ -887,7 +887,7 @@ code.go.kr 변경안내 자동화는 다음 순서로 본다.
 
 ## 16. 아직 결정하지 않은 것
 
-- `region_search_mappings`를 MAT-15에 바로 포함할지, 후속 issue로 분리할지
+- `region_search_mappings` 후보·근거 저장을 지역 적재 계약에 포함할지 별도 운영 경로로 분리할지
 - 대표 seed를 어디까지 넣을지
 - 관리자 검토 UI를 언제 만들지
 - 지역 count를 현재 지역 기준으로 과거 확장까지 합산할지

@@ -35,7 +35,7 @@
 - [Agent Eval Checks](docs/architecture/agent-eval-checks.md)
 - [도메인 문서 작성 가이드](docs/architecture/domain-document-writing-guide.md)
 - [Feature Notes](docs/features/README.md)
-- [Study Notes](docs/study/README.md)
+- [Engineering Guides](docs/study/README.md)
 
 ## 중요한 결정
 
@@ -60,7 +60,7 @@ LLM Wiki에는 Linear issue를 이해하는 데 필요한 도메인/아키텍처
 - [Kotlin compiler daemon과 Gradle JVM의 메모리 경계](docs/lessons/kotlin-compiler-daemon-heap-boundary.md)
 - [Testcontainers와 여러 Gradle JVM의 Docker 자원 경합](docs/lessons/testcontainers-cross-process-contention.md)
 
-## 기능/학습 기록
+## 기능/기술 가이드
 
 - [나라장터 공고 수집부터 추천 데이터까지](docs/features/data/nara-bid-collection-lifecycle.md)
 - [지역 기준 데이터 파이프라인](docs/features/data/region-reference-pipeline.md)
@@ -82,4 +82,4 @@ LLM Wiki에는 Linear issue를 이해하는 데 필요한 도메인/아키텍처
 - LLM Wiki는 반복해서 참조할 도메인 지식, 설계 이유, 운영 정책을 기록한다.
 - 같은 혼동이나 실패가 반복되거나 보안·데이터 손상 위험이 드러나면 `docs/lessons`에서 workflow rule 또는 eval 후보로 승격한다.
 - `docs/features`는 기능 목적, 요구사항 해석, 핵심 설계, 테스트 전략, 운영 고려를 담는다.
-- `docs/study`는 개인 학습, 면접 설명, 블로그 초안이 될 기술 개념을 담는다.
+- `docs/study`는 서비스 유지보수에 필요한 기술 개념, 내부 동작과 운영·디버깅 가이드를 담는다.

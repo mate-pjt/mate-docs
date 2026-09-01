@@ -13,7 +13,7 @@ docs/architecture  시스템 구조와 운영 정책
 docs/decisions     중요한 선택의 배경과 결론
 docs/features      기능 목적·설계·테스트·운영 해설
 docs/lessons       반복 실패 방지 원칙
-docs/study         기술 학습·면접·블로그 초안
+docs/study         서비스 기술·내부 동작·운영 가이드
 Linear             PR slice 현재 상태
 ```
 

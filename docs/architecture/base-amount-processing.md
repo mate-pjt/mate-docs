@@ -1,6 +1,6 @@
 # 기초금액 비동기 처리와 운영 흐름
 
-> 이 문서는 MAT-41·MAT-55·MAT-57에서 구현한 backend 처리 구조와 MAT-42에서 연결한 Airflow 수집·재확인 흐름을 함께 설명한다.
+> 이 문서는 Backend의 기초금액 처리 구조와 Airflow 수집·재확인 흐름을 함께 설명한다.
 
 ## 한눈에 보기
 
@@ -362,7 +362,7 @@ A 구성항목 승인과 재처리는 별도 공통 순서를 사용한다.
 | `POST /internal/v1/nara/a-value-component-definitions/{id}/approval` | 정의 승인과 재처리 요청 생성 |
 | `POST /internal/v1/nara/a-value-component-definitions/{id}/rejection` | A와 무관한 후보 거절 |
 
-MAT-42 Pipeline은 자동 재확인에서 다음 순서로 이 계약을 사용한다.
+Pipeline은 자동 재확인에서 다음 순서로 이 계약을 사용한다.
 
 ```text
 POST 자동 재확인 Run 생성
@@ -387,13 +387,11 @@ POST 자동 재확인 Run 생성
 | A 신규 필드 발견 | 현재 결과에 자동 적용하지 않고 검토 후보만 생성 |
 | failure 이후 기존 worker 완료 | 데이터와 Job 결과는 보존하되 operation과 Run은 다시 열지 않음 |
 
-## 현재 구현 경계
+## 실행 구성과 책임
 
-MAT-41에서 Backend의 저장, 비동기 처리, 기존 재확인 대상, readiness, complete와 failure 모델을 구현했고 MAT-55에서 대상별 기술 실패와 복구 계약을 보강했다.
+Backend는 원문 저장, 비동기 처리, 재확인 대상 선택, immutable target snapshot, 성공 원문과 외부 실패 연결, readiness, complete와 failure 집계를 소유한다.
 
-MAT-57에서 자동 재확인 Run의 원자적 대상 선택, immutable target snapshot, 성공 원문과 외부 실패 연결, 2단계 readiness와 부분 실패 집계를 구현했다.
-
-MAT-42에서 다음 세 Airflow DAG를 구현해 Backend 계약과 실제 실행 흐름을 연결했다.
+Airflow는 다음 세 DAG로 Backend 계약과 실제 실행 흐름을 연결한다.
 
 | DAG | 실행 방식 | 책임 |
 |---|---|---|
