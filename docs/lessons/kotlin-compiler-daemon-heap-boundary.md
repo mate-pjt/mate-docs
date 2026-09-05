@@ -1,69 +1,42 @@
 # Kotlin compiler daemon과 Gradle JVM의 메모리 경계
 
-## Problem
+## 문제 상황
 
-Backend `clean compileKotlin`이 기존에는 통과했지만 코드와 jOOQ 생성 모델이 늘어난 뒤 `Java heap space`로 반복 실패했다. Gradle JVM에 3GB를 준 실행도 실패해 코드의 비정상 타입 추론이나 머신 전체 메모리 문제로 오해하기 쉬웠다.
+Kotlin compile이 `Java heap space` 또는 daemon 종료로 실패한다. Gradle JVM heap을 늘렸는데도 같은 실패가 반복되어 코드 오류, 머신 전체 메모리 부족, compiler daemon 부족을 구분하기 어렵다.
 
-## Impact
+## 영향
 
-- 정상적인 production 변경이 컴파일 환경 문제로 중단된다.
-- 같은 코드를 여러 방식으로 고치면서 workflow 복구 회차와 시간이 낭비된다.
-- 일회성 큰 heap으로만 통과시키면 저장소의 기본 검증 명령이 재현되지 않는다.
+- 정상적인 production 변경이 환경 문제로 컴파일되지 않는다.
+- 원인과 관계없는 소스 코드를 반복 수정하게 된다.
+- 개인의 일회성 큰 heap에서만 통과하고 CI와 기본 검증 명령에서는 재현되지 않는다.
 
-## Evidence
+## 근본 원인
 
-- 기존 설정: `kotlin.daemon.jvmargs=-Xmx1024m`
-- 실패 로그는 `:compileKotlin`의 Kotlin daemon에서 `OutOfMemoryError`를 기록했다.
-- Gradle daemon에 `-Xmx3g`를 준 실행에서도 Kotlin daemon은 프로젝트의 1GB 설정을 계속 사용했다.
-- 실제 Kotlin daemon override인 `-Pkotlin.daemon.jvmargs=-Xmx3072m`에서는 clean compile이 통과했다.
-- `-Pkotlin.daemon.jvmargs=-Xmx2048m`에서도 clean compile이 통과했다.
-- 같은 실행에서 Flyway V1~V72와 jOOQ 생성은 먼저 정상 완료됐다.
-
-## Root Cause
-
-Gradle build process와 Kotlin compiler daemon은 별도 JVM이다.
+Gradle build process와 Kotlin compiler daemon은 서로 다른 JVM일 수 있다.
 
 ```text
 Gradle JVM
-├─ task graph와 jOOQ codegen 실행
+├─ task graph, plugin과 code generation
 └─ Kotlin compiler daemon에 compile 요청
-   └─ Kotlin source + 생성된 jOOQ source compile
+   └─ Kotlin source와 generated source compile
 ```
 
-Gradle JVM heap을 늘리는 옵션은 Kotlin compiler daemon heap을 자동으로 늘리지 않는다. 이번 실패는 애플리케이션 런타임 누수나 V72 SQL 실패가 아니라, 성장한 Kotlin source와 생성된 jOOQ source가 기존 1GB compiler heap의 peak를 넘은 것이다.
+`org.gradle.jvmargs`는 Gradle JVM을 조정하지만 별도 Kotlin daemon의 heap을 자동으로 늘린다고 가정할 수 없다. 반대로 `kotlin.daemon.jvmargs`는 compiler process를 대상으로 한다. jOOQ 같은 generated source가 커지면 application source가 조금만 변해도 compiler의 peak memory가 기존 임계값을 넘을 수 있다.
 
-기존 코드가 1GB에서 통과했다는 사실과 현재 코드가 1GB에서 실패한다는 사실은 모순되지 않는다. heap 한도는 연속적인 여유가 아니라 넘는 순간 실패하는 임계값이다.
+동시에 여러 build가 실행되면 JVM별 설정이 충분해도 머신 전체 메모리와 Docker 자원 경합으로 비슷한 증상이 나타날 수 있다.
 
-## Detection
+## 찾는 법
 
-1. `:compileKotlin`과 Kotlin daemon 오류인지, Gradle daemon 자체 오류인지 로그에서 구분한다.
-2. Flyway와 jOOQ codegen 완료 여부를 별도로 확인한다.
-3. 다른 Gradle JVM이 실행 중이지 않은 상태에서 clean compile을 재현한다.
-4. Kotlin heap 실험은 다음처럼 project property를 직접 override한다.
+1. 로그에서 실패 주체가 Gradle daemon, Kotlin daemon, test JVM 중 무엇인지 확인한다.
+2. 실패가 `compileKotlin` 전 code generation인지 실제 Kotlin compile인지 task 경계를 확인한다.
+3. 프로젝트의 `org.gradle.jvmargs`와 `kotlin.daemon.jvmargs`를 각각 확인한다.
+4. 다른 Gradle과 Testcontainers 실행을 직렬화한 뒤 같은 clean compile을 재현한다.
+5. Kotlin daemon property만 한 단계씩 바꾸어 통과 임계값과 여유를 측정한다. Gradle heap만 바꾼 실행을 Kotlin heap 실험으로 기록하지 않는다.
 
-```bash
-.agents/bin/gradle-safe clean compileKotlin --no-daemon --max-workers=1 \
-  -Pkotlin.daemon.jvmargs=-Xmx2048m
-```
+## 재발 방지
 
-`org.gradle.jvmargs`만 바꾼 실행을 Kotlin compiler heap 실험으로 기록하지 않는다.
-
-## Prevention
-
-- Backend 기본 Kotlin daemon heap은 검증된 2GB를 사용한다.
-- Inspect full QC는 기존처럼 4GB override를 사용해 clean build의 변동 여유를 둔다.
-- OOM이 발생하면 코드를 추측으로 반복 수정하기 전에 실제 어느 JVM이 부족한지 확인한다.
-- heap을 올려도 실패하면 그때 특정 파일의 타입 추론, 생성 코드 증가, compiler regression을 분리한다.
-- Gradle/Testcontainers 실행은 공통 lock wrapper로 직렬화해 머신 전체 메모리 경합을 함께 제거한다.
-
-## Escalation
-
-- Status: rule
-- Trigger: 동일한 `compileKotlin` OOM이 두 번 이상 발생하거나 기본 2GB에서 clean compile 실패
-- Owner surface: Backend `gradle.properties`, Gradle workflow, Kotlin/jOOQ persistence code
-- Validation: 기본 설정 clean compile과 Inspect 4GB full QC
-
-## Related
-
-- Linear: MAT-110
-- Architecture: `docs/architecture/backend-jooq.md`
+- 기본 Kotlin daemon heap은 현재 source와 generated source를 clean compile하고도 여유가 남는 측정값으로 정한다.
+- 개발자 기본값과 CI override의 차이를 문서화하고, 둘 다 정기적으로 검증한다.
+- Build는 저장소가 정한 공통 wrapper와 직렬화 규칙으로 실행해 cross-process 경합을 제거한다.
+- OOM이 생기면 실제 부족한 JVM을 먼저 식별하고, heap·generated source 증가·compiler regression·비정상 타입 추론을 순서대로 분리한다.
+- Heap 상향은 무제한 해결책이 아니다. 지속해서 증가하면 생성 범위, compiler version, 큰 타입 추론 표현식과 build 구조를 함께 점검한다.

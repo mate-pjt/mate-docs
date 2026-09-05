@@ -726,11 +726,10 @@ API 호출 1번
 
 ## 9. 관련 문서
 
-- [프로젝트 전체 지도](../00-project-map.md)
-- [Airflow 데이터 파이프라인](../architecture/data-pipeline-airflow.md)
-- [나라장터 원본 처리 Job 아키텍처](../architecture/nara-source-payload-processing-jobs.md)
-- [Source Payload 정책](../architecture/source-payload-policy.md)
-- [기초금액 비동기 처리](../architecture/base-amount-processing.md)
-- [DB 기반 작업 선점과 복구](backend/database-work-claim-and-recovery.md)
-- [jOOQ와 JDBC Driver](backend/jooq-and-jdbc-driver.md)
-- [Testcontainers 작동 원리](backend/testcontainers.md)
+- [시스템 전체 구조](../overview/system-overview.md)
+- [나라장터 수집 Runtime 개요](../runtime/collection/overview.md)
+- [원본 처리 Job과 Source Payload](../runtime/collection/source-payload-processing.md)
+- [공고 보강 수집 operation](../runtime/collection/enrichment-operations.md)
+- [DB 기반 작업 선점과 복구](../runtime/collection/recovery-and-readiness.md)
+- [jOOQ와 트랜잭션 경계](../architecture/persistence/jooq-and-transaction-boundaries.md)
+- [Testcontainers와 여러 Gradle JVM의 자원 경합](../lessons/testcontainers-cross-process-contention.md)

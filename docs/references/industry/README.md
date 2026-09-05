@@ -13,7 +13,6 @@
 
 ## Reading Order
 
-1. 먼저 [업종 마스터 도메인](../../domain/industry-master.md)을 읽는다.
+1. 먼저 [업종과 면허 제한](../../domain/bid/industry-and-license.md)을 읽는다.
 2. 이 폴더의 엑셀은 도메인 문서의 판단 근거와 샘플 데이터로만 본다.
-3. 구현 기준은 항상 도메인 문서와 Linear issue를 우선한다.
-
+3. 실제 구현 계약은 소유 저장소의 현재 코드와 테스트를 우선하고, 진행 상태와 다음 작업만 Linear에서 확인한다.
