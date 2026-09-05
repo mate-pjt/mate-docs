@@ -43,6 +43,7 @@
 - 기초금액, A값과 개찰·낙찰 결과: [입찰 금액과 개찰·낙찰 결과](docs/domain/bid/amounts-and-results.md)
 - 계정과 Google 로그인 identity: [인증 도메인 문서 안내](docs/domain/auth/README.md)
 - 회사 프로필·등록·소속·권한·합치기: [회사 도메인 문서 안내](docs/domain/company/README.md)
+- 공고 알림·마감 간격·맞춤 이메일·관리자 직접 알림: [알림과 맞춤 공고 이메일](docs/domain/notification/overview.md)
 
 ### 사용자 API나 데이터가 끝까지 어떻게 흐르는가?
 
