@@ -101,7 +101,7 @@ cleanup 시작은 source 회사의 활성 소속과 pending 초대를 종료하�
 
 후속 cleanup job은 lease와 재시도 시각을 DB에 저장한다. 문서 purge가 끝난 뒤에만 남은 source 소유 데이터를 정리하고 case를 `CLEANUP_COMPLETED`로 닫는다. worker 실패나 서버 재시작이 source를 정상 회사로 되돌리지는 않으며, 저장된 상태에서 재시도한다.
 
-### 현재 구현 경계
+### 지원하는 동작과 제약
 
 Backend는 cross-company와 in-place member review를 별도 case type으로 저장한다. 구성원 빠른 승인, 편집 후 승인, 수동 설정 결정, 대표자 승인과 finalization을 case revision 아래 처리한다.
 

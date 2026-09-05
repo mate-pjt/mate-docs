@@ -269,7 +269,7 @@ failure table의 raw item과 error code는 어떤 데이터가 누락됐는지 �
 4. `RETRY_WAIT`면 `next_retry_at`과 의존 DB·network 장애가 해소됐는지 확인한다.
 5. stale `PROCESSING`이면 timeout과 처리 시간 분포를 비교하고 scheduler 재선점과 token 교체를 확인한다.
 6. `FAILED`면 영구 데이터 실패인지 최대 시스템 재시도 소진인지 오류 code와 evidence로 구분한다.
-7. 원인을 고친 뒤 도메인에 마련된 repair, resume 또는 재수집 경로로 새 실행을 만든다.
+7. 원인을 고친 뒤 도메인에 마련된 repair, 재개 또는 재수집 경로로 새 실행을 만든다.
 8. complete를 다시 호출하기 전에 새 readiness snapshot과 count 불변식을 확인한다.
 공통 scheduler가 자동으로 다루는 범위는 `RECEIVED`, 기한이 지난 `RETRY_WAIT`, stale `PROCESSING`이다.
 terminal `FAILED` Job을 운영자가 임의로 `RECEIVED`로 UPDATE하는 것은 표준 복구 절차가 아니다.

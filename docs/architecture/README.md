@@ -16,6 +16,8 @@
 - 트랜잭션 안에서는 DB 작업만 수행한다. HTTP, 객체 저장소, 메일, 긴 파싱은 트랜잭션 밖에서 실행하고 전후 상태 변경을 짧게 나눈다.
 - Migration 변경, generated source 갱신, adapter mapping, 실제 PostgreSQL 검증은 하나의 변경 흐름으로 다룬다.
 
+사용자 알림의 DB 변경과 PostgreSQL·WebSocket·REST 사이의 책임은 [사용자 알림 실시간 변경 신호](account-notification-realtime.md)에서 설명한다.
+
 ## 관련 문서
 
 - [Engineering](../engineering/README.md): 작업 관리, workflow와 문서 운영 원칙

@@ -39,7 +39,7 @@ sequenceDiagram
     B->>S: exact version의 2분 GET URL 서명
     B->>A: 내부 인증 + Job identity + URL + checksum
     A->>S: redirect 없이 제한 크기로 다운로드
-    A->>A: 실제 형식·checksum·문서 종류·네 필드 판독
+    A->>A: 실제 형식·checksum·문서 종류·필수 기본정보 판독
     A-->>B: 동기 구조화 결과 또는 분류된 실패
     B->>B: 응답 identity·계약·발급일 검증과 결과 저장
     B->>N: 진위 일치 확인
@@ -66,7 +66,7 @@ Presigned URL은 공개 URL이 아니다. 만료 전에는 URL 자체가 읽기 
 
 Mate AI downloader는 설정된 scheme과 host allowlist만 허용하고 redirect를 따라가지 않는다. 최대 10MB까지만 읽으며 받은 bytes의 SHA-256을 Backend가 준 값과 비교한다. 그다음 실제 파일 형식과 페이지를 검사하고 OCR provider 결과를 공통 계약으로 변환한다.
 
-성공 응답은 사업자등록증명 문서 종류, 문서 종류 confidence, 사업자번호·대표자명·개업일·발급일과 각 confidence, 실제 content type, 페이지 수와 실행 식별자를 포함한다. 필수값 누락, 낮은 confidence, 사업자등록증·다른 문서, 손상 파일과 checksum 불일치는 분류된 실패다.
+성공 응답은 사업자등록증명 문서 종류, 문서 종류 confidence, 사업자번호·회사명·대표자명·개업일·사업장 주소·발급일과 각 confidence, 실제 content type, 페이지 수와 실행 식별자를 포함한다. 필수값 누락, 낮은 confidence, 사업자등록증·다른 문서, 손상 파일과 checksum 불일치는 분류된 실패다.
 
 Mate AI는 이 결과를 DB에 저장하거나 나중에 callback하지 않는다. Backend가 동기 응답의 Job·문서·version·checksum, 허용 enum과 결과 모양을 다시 검사한 뒤에만 장기 상태에 반영한다. 발급일 30일 정책과 국세청·나라장터 호출도 Backend 책임이다.
 
@@ -81,7 +81,7 @@ Mate AI는 이 결과를 DB에 저장하거나 나중에 callback하지 않는�
 | `OCR_FAILED` | 재업로드로 분류되지 않은 OCR 실행 실패가 terminal 상태가 됨 | 보존 시간 안에 같은 object로 수동 재시도할 수 있다. |
 | `REUPLOAD_REQUIRED` | 문서 종류·필드·발급일·무결성 등 입력 자체를 바꿔야 함 | 새 교체 후보 version을 업로드한다. |
 | `OCR_SUCCEEDED`, `VERIFICATION_PENDING` | 필드 추출은 끝났고 공식 검증이 대기·진행 중 | OCR 값을 진위 인증으로 표시하지 않고 기다린다. |
-| `VERIFICATION_FAILED` | 국세청·나라장터 호출 같은 운영 실패가 자동 시도를 소진함 | 같은 OCR 결과로 공식 검증을 수동 재시도할 수 있다. |
+| `VERIFICATION_FAILED` | 인증에 필수인 공식 검증 호출 같은 운영 실패가 자동 시도를 소진함 | 같은 OCR 결과로 공식 검증을 수동 재시도할 수 있다. |
 | `VERIFICATION_REJECTED` | 국세청 진위 불일치 또는 계속사업 아님 | 인증 등록을 진행하지 않고 다른 문서나 경로를 선택한다. |
 | `COMPANY_CONFIRMATION_REQUIRED` | 공식 검증을 통과한 현재 proposal이 사용자 확인을 기다림 | 정보 확인, 재업로드, 사업자번호 방식, 둘러보기 중 선택한다. |
 | `VERIFIED` | 사용자 확인과 최종 transaction까지 완료 | 인증 회사와 문서 근거가 연결된다. |

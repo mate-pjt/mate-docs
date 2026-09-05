@@ -1,0 +1,15 @@
+name: Docs policy
+
+on:
+  pull_request:
+  push:
+    branches:
+      - main
+
+jobs:
+  long-term-docs-policy:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Reject progress tracking in long-term docs
+        run: python3 scripts/check_docs_policy.py

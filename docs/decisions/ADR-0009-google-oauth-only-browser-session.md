@@ -77,7 +77,7 @@ Web은 access token을 메모리에만 보관한다. refresh credential은 서�
 
 여기서 "한 번 교환"은 callback 화면이 completion handoff를 한 번 시작하고 전용 cookie를 지운다는 브라우저 계약이다. 네트워크 응답을 잃은 경우까지 새 로그인을 강제하지 않도록, 현재 Backend는 같은 초기 credential의 제한 시간 내 재요청을 세션 회전 없이 멱등하게 처리한다. 재요청은 두 번째 로그인 세션을 만드는 동작이 아니다.
 
-### 현재 구현 경계
+### 지원하는 동작과 제약
 
 Backend의 provider enum과 OAuth endpoint는 Google만 제공한다. 공식 Google authorization, token, JWKS endpoint를 사용하고, callback 거래 claim 전에 외부 I/O를 시작하지 않는다.
 

@@ -176,7 +176,7 @@ flowchart TD
 | Web UI | category, preset, 설명과 표시 role로 선택을 돕고 가능한 행동을 안내한다. | 버튼 숨김이나 category 선택을 보안 검사로 대신하지 않는다. |
 | Backend | leaf catalog, 최소 집합, actor·target 정책, 회사 잠금과 관리자 불변식을 검증한다. | client가 보내는 role 이름을 실제 권한 원천으로 믿지 않는다. |
 
-## 현재 구현 경계
+## 지원하는 동작과 제약
 
 현재 Backend에서 확인되는 것은 leaf별 저장·검사, permission catalog 조회, preset으로 초기 집합 만들기, 실제 집합에서 role 계산, 낮은 대상의 직접 변경, self-demotion, 탈퇴·내보내기와 관리자 불변식이다.
 

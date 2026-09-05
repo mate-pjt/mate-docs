@@ -2,7 +2,6 @@
 import argparse
 import csv
 import re
-import unicodedata
 from collections import defaultdict
 from dataclasses import dataclass, field
 from pathlib import Path
@@ -116,30 +115,6 @@ class MappingCandidate:
             if evidence.note and evidence.note not in notes:
                 notes.append(evidence.note)
         return " | ".join(notes)
-
-
-def normalized_text(value: str) -> str:
-    return unicodedata.normalize("NFC", value)
-
-
-def find_latest_in_downloads(*required_parts: str, suffix: str) -> Path:
-    required = [normalized_text(part) for part in required_parts]
-    matches: list[Path] = []
-    for path in Path("/Users/sanghoon/Downloads").rglob(f"*{suffix}"):
-        normalized = normalized_text(str(path))
-        if all(part in normalized for part in required):
-            matches.append(path)
-    if not matches:
-        raise FileNotFoundError(f"No file matched in Downloads: parts={required_parts}, suffix={suffix}")
-    return matches[-1]
-
-
-def default_kikmix_path() -> Path:
-    return find_latest_in_downloads("KIKmix", "말소코드포함", suffix=".xlsx")
-
-
-def default_linkage_path() -> Path:
-    return find_latest_in_downloads("법정동", "연계정보", suffix=".csv")
 
 
 def clean(value) -> str:
@@ -677,8 +652,8 @@ def main() -> None:
     parser = argparse.ArgumentParser(
         description="Build Mate region seed CSVs from public lawdong reference data."
     )
-    parser.add_argument("--kikmix", type=Path, default=default_kikmix_path())
-    parser.add_argument("--linkage", type=Path, default=default_linkage_path())
+    parser.add_argument("--kikmix", type=Path, required=True)
+    parser.add_argument("--linkage", type=Path, required=True)
     parser.add_argument("--code-go-kr-candidates", type=Path, default=DEFAULT_CODE_GO_KR_CANDIDATES)
     parser.add_argument("--output-dir", type=Path, default=DEFAULT_OUTPUT)
     args = parser.parse_args()

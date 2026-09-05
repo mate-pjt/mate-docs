@@ -130,7 +130,7 @@ cross-company finalization은 한 transaction에서 다음을 함께 확정한�
 
 in-place finalization은 승인한 기존 소속의 직급·권한을 같은 회사 안에서 바꾸고, 거절한 기존 소속은 `REMOVED`로 끝낸다. 최초 인증자 소속은 검토 대상 snapshot에서 제외되어 회사에 관리자가 남는다.
 
-중요한 현재 구현 경계가 있다. 성공한 review finalization은 `FINALIZED`로 끝나며 현재 Backend `main`에서는 그 경로가 `CLEANUP_PENDING` job을 만들지 않는다. 아래 비동기 cleanup은 보호 기회를 사용하지 않은 source, 거절 후 이의가 없는 source, 또는 운영자가 인증 회사 유지를 판정한 source를 정리하는 별도 종료 경로다. 모든 `FINALIZED` case가 나중에 `CLEANUP_COMPLETED`가 된다고 쓰면 현재 계약과 다르다.
+중요한 지원하는 동작과 제약가 있다. 성공한 review finalization은 `FINALIZED`로 끝나며 현재 Backend `main`에서는 그 경로가 `CLEANUP_PENDING` job을 만들지 않는다. 아래 비동기 cleanup은 보호 기회를 사용하지 않은 source, 거절 후 이의가 없는 source, 또는 운영자가 인증 회사 유지를 판정한 source를 정리하는 별도 종료 경로다. 모든 `FINALIZED` case가 나중에 `CLEANUP_COMPLETED`가 된다고 쓰면 현재 계약과 다르다.
 
 ## 거절과 이의제기
 
@@ -221,7 +221,7 @@ cleanup job은 한 worker만 처리하도록 lease를 잡고, 문서 purge가 �
 | Backend | 회사·case·소속을 잠그고 revision, actor leaf, finalization 원자성, cleanup lease와 재시도를 집행한다. | Web 화면의 버튼 상태나 구현자의 설명을 사실 원천으로 삼지 않는다. |
 | cleanup worker | 예약된 문서 purge 완료를 기다린 뒤 허용된 source 소유 데이터를 정리한다. | 실패 시 source를 자동 복구하거나 사건 이력을 지우지 않는다. |
 
-## 현재 구현 경계
+## 지원하는 동작과 제약
 
 현재 Backend에서 확인되는 것은 두 충돌 선택, cross-company와 in-place case, 7일 보호, source 신청, 구성원 1명·선택 목록·source 직급 단위 결정, 편집 승인, 수동 설정 결정, 대표자 승인, 거절, 3일 이의제기, 문의, finalization, 운영 판정, 제한된 인증 취소·source 복구와 lease 기반 cleanup이다.
 

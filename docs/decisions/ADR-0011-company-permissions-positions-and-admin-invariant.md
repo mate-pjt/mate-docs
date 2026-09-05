@@ -93,7 +93,7 @@ Accepted
 
 자기 권한 변경은 별도 self-demotion으로만 허용한다. 현재 집합에서 leaf를 제거하는 방향이어야 하고 새 leaf를 추가할 수 없으며, 대표자가 내려오려면 다른 custom position을 명시해야 한다. 마지막 관리자 불변식은 그대로 적용한다.
 
-### 현재 구현 경계
+### 지원하는 동작과 제약
 
 Backend의 `CompanyMembershipChangePolicy`가 actor·target·요청 집합을 분류하고, mutation service는 `DIRECT` 결과만 즉시 저장한다. `TARGET_APPROVAL_REQUIRED`는 현재 API 오류로 반환되며 같은 요청 안에서 변경을 확정하지 않는다. 즉, 동급이나 대표자 대상을 직접 변경하지 않는 규칙은 코드와 테스트에서 확인되지만, 일반 팀원 변경을 위한 별도 대상 승인 완료 workflow까지 구현됐다고 주장하지 않는다.
 

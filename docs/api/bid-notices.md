@@ -33,6 +33,8 @@ JSON 응답은 공통 응답 envelope의 `data`에 담긴다. 첨부 본문 endp
 
 관리자 목록과 운영 정보는 `/api/v1/admin/bid-notices/**`에 있다. 이 경로는 내부 인증을 사용하고 관리 요약, 품질 문제, 원천 trace와 audit 같은 운영 책임을 가진다. 공개 목록과 canonical 행 도구 일부를 공유하더라도 공개 `view`·개인 필터·정렬 계약과 관리자 query는 서로 섞지 않는다.
 
+사용자 목록·상세·관련 공고·첨부·하위 정보는 [사용자 공개 조건](../domain/bid/overview.md#공고-저장과-사용자-공개)을 충족한 공고만 제공한다. 관리자는 공개 전 공고도 운영 목적으로 조회할 수 있다. 분류가 0개인 `NOTICE` 행도 이 공개 조건을 우회하지 않는다.
+
 ## 3. 사용자가 응답을 받기까지
 
 ```mermaid
@@ -183,6 +185,39 @@ GET /api/v1/bid-notices/{id}?bidClsfcNo=2
 
 이 경계는 구조화된 자격 조건이 없다는 뜻이 아니다. 상세의 `eligibility.industries`, `eligibility.participationRegions`, 제한 여부와 수집 상태는 현재 공개 계약이다. 시공능력평가금액 제한은 별도 `/construction-capability-limits` endpoint에서 원문 업종, 요구 금액과 현재 업종 매핑 상태로 제공한다. 긴 자연어 자격사항, 구조화 업종·지역, 시공능력 제한은 서로 다른 사실이다.
 
+### 분류별 결과 상태와 전체 회차
+
+개찰결과 조회는 기존 공고 단위 상태를 호환 필드로 유지하되, Admin의 분류 행 판정에는
+`classificationStates`를 사용한다.
+
+```http
+GET /api/v1/bid-notices/{bidNoticeId}/bid-results?bidClsfcNo={optional}
+```
+
+| `completeness` | 의미 |
+|---|---|
+| `RESULTS_AVAILABLE` | 해당 분류에 저장된 active 결과 회차가 하나 이상 있다. |
+| `NOT_PUBLISHED` | 최신 확인이 성공했지만 현재 공개된 결과가 없다. |
+| `NOT_EVALUATED` | 미요청·대기·처리·실패·부분 실패 중 하나이며 `sectionCollectionState`로 원인을 구분한다. |
+
+query가 없으면 canonical 분류마다 `classificationStates`가 정확히 한 건씩 있고, 모든
+분류의 모든 active 결과 회차를 반환한다. query가 있으면 선택 분류의 state와 회차만
+반환한다. 결과는 분류번호 숫자 의미 오름차순, 같은 분류의 `rbidNo` 숫자 의미 내림차순,
+동일 identity에서는 `bidResultId` 내림차순으로 고정한다.
+
+공고 단위 `sectionCollectionState`는 전체 경고와 기존 소비자 호환을 위한 값이다. Admin은
+이를 각 분류 행에 복사하지 않는다. 화면에서는 `classificationStates[n]`의 completeness와
+collection state를 같은 `bidClsfcNo`의 결과 목록과 조합한다.
+
+과거 회차의 참가업체도 최신 회차로 치환하지 않는다.
+
+```http
+GET /api/v1/bid-notices/{bidNoticeId}/bid-results/{bidResultId}/participants
+```
+
+요청한 active `bidResultId`가 해당 공고에 속하면 최신 여부와 관계없이 정확한 회차를
+조회한다. 다른 공고의 결과, 존재하지 않는 결과, 삭제된 결과는 조회하지 않는다.
+
 ## 8. 첨부파일 미리보기와 다운로드 중계
 
 첨부파일은 기본 상세 안에 끼워 넣지 않고 독립 section으로 조회한다.
@@ -226,7 +261,7 @@ GET /api/v1/bid-notices/{id}/related-notices?bidClsfcNo=2&page=0&size=20
 - 물품: 세부품명번호, 없으면 품목분류번호 exact match
 - 용역: 업종 코드, 없으면 세부품명번호, 없으면 품목분류번호 exact match
 
-현재 공고 자신, 삭제·취소 공고와 마감이 지난 공고를 제외하고 공고 게시 시각 최신순으로 정렬한다. 지역과 금액은 카드 표시값일 뿐 관련성 판단이나 점수 계산에 쓰지 않는다.
+비교 기준 공고는 사용자 공개 상태이고 삭제되지 않았다면 마감·취소 후에도 사용할 수 있다. 추천 결과에서는 기준 공고 자신, 아직 사용자 공개되지 않은 공고, 삭제·취소 공고와 마감이 지난 공고를 제외하고 공고 게시 시각 최신순으로 정렬한다. 지역과 금액은 카드 표시값일 뿐 관련성 판단이나 점수 계산에 쓰지 않는다.
 
 응답의 `relationType`은 실제 적용한 `INDUSTRY`, `DETAILED_ITEM`, `ITEM_CLASSIFICATION` 중 하나이며 기준을 만들 수 없으면 `null`이다. 응답은 `totalElements`가 없는 Slice로 `page`, 요청한 `size`, `hasNext`만 제공한다. AI 추천, 참가 가능 확정 또는 관련도 퍼센트로 해석하지 않는다.
 

@@ -173,6 +173,26 @@ Backend는 나라장터 성공 응답의 정확한 빈 배열과 공식 `resultC
 
 과거 정상 결과가 있는데 현재 전체 시도가 실패하면 사용자 결과는 과거 값을 유지하면서 stale failure 사실을 함께 노출할 수 있다. 성공 이력이 전혀 없는 전체 실패는 “결과 없음”이 아니라 미평가 실패다.
 
+## 분류별 수집 근거와 실패 귀속
+
+분류 상태는 공고 전체 상태를 복사해서 만들지 않는다. 최신 유효 Collection Run에서 현재
+분류에 적용되는 요청, 성공, 정상 0건, 저장 결과, OPEN 실패 근거를 조합한다.
+
+- exact 분류가 확인된 실패는 해당 `bidClsfcNo`에만 적용한다.
+- 공고 전체 요청임이 operation, request scope와 target 구조로 증명된 실패만 전체 분류에
+  적용한다.
+- target 없는 Window 실패는 원문 공고번호·차수와 업무유형이 실제 부모 공고와 일치할
+  때만 그 공고와 분류에 귀속한다.
+- direct target과 공고가 같고 분류·회차만 모순되면 target 소유권은 유지하되 모순된 raw
+  분류·회차 후보는 저장하지 않는다.
+- 원문의 공고가 direct target 공고와 다르면 failure의 target, 공고, 결과, 분류, 회차
+  귀속을 모두 비운다. 이 실패는 어느 공고나 분류의 화면 상태에도 다시 붙이지 않는다.
+- 과거 Run, `RESOLVED` 실패, 삭제된 payload·state·result는 현재 상태 근거에서 제외한다.
+
+실패의 `bid_clsfc_no`와 `rbid_no`는 nullable 보조 identity다. 기존 실패와 공고 전체 실패를
+추정값으로 backfill하지 않는다. 이 규칙으로 한 분류의 실패가 형제 분류에 전파되는 것을
+막으면서, 실제 공고 전체 실패는 전체 경고로 보존한다.
+
 ## Readiness와 operation 상태
 
 summary와 detail은 각각 target 합계와 Job 합계를 검산한다.

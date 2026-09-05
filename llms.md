@@ -53,6 +53,7 @@
 - 지역 기준정보의 생성·적용 경계: [지역 기준정보 운영](docs/runtime/reference-data/regions.md)
 - 공고를 조회하는 API 관점: [입찰공고 공개 API](docs/api/bid-notices.md)
 - 원본 데이터를 도메인 데이터로 바꾸는 과정: [Source payload 처리](docs/runtime/collection/source-payload-processing.md)
+- 사용자 알림 변경을 여러 서버와 브라우저에 전달하는 과정: [사용자 알림 실시간 변경 신호](docs/architecture/account-notification-realtime.md)
 - Google 로그인 브라우저 왕복과 세션: [Google 브라우저 로그인 Runtime](docs/runtime/auth/google-browser-login.md)
 - 사업자등록증명 업로드부터 회사 인증까지: [회사 등록 검증 Runtime](docs/runtime/verification/company-registration.md)
 
@@ -87,6 +88,7 @@
 - 현재 작업과 장기 문서의 책임 경계: [작업 관리와 정보의 소유권](docs/engineering/work-management.md)
 - design·implement·test·review·inspect의 역할: [Agent workflow 이해하기](docs/engineering/agent-workflow.md)
 - 문서를 새로 쓰거나 고칠 때: [Engineering 문서 작성 가이드](docs/engineering/documentation.md)
+- 실제 수집 코드를 학습할 때: [Airflow → Backend 코드 학습 가이드](docs/study/mate-airflow-backend-code-study-guide.md)
 
 이 문서들은 공통 원칙을 제공한다. 명령, 승인 gate와 repo별 제약은 작업 대상 repo의 `AGENTS.md`가 우선한다.
 
