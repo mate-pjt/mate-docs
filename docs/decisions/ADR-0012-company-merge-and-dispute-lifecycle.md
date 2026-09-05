@@ -57,7 +57,7 @@ Accepted
 
 기존 회사에 이미 소속되어 있고 문서관리 권한이 있는 사용자가 첫 번째 경로를 고르면 자기 소속을 유지한 채 제자리에서 인증한다. 기존 회사 외부의 인증자가 첫 번째 경로를 고르면 인증자 관리자 소속을 추가하고 같은 회사 안의 기존 구성원을 검토하는 in-place member review case를 만든다.
 
-두 번째 경로는 verified company와 source company를 함께 보존하고 현재 구현 기준 7일의 최초 보호 기한을 둔다. 이 기간은 소유권에 관한 법적 기간이 아니라 Mate가 기존 회사 검토 기회를 보장하기 위한 제품 정책이다.
+두 번째 경로는 verified company와 source company를 함께 보존하고 7일의 최초 보호 기한을 둔다. 이 기간은 소유권에 관한 법적 기간이 아니라 Mate가 기존 회사 검토 기회를 보장하기 위한 제품 정책이다.
 
 #### 검토와 편집 후 승인
 
@@ -77,7 +77,7 @@ finalization은 승인된 구성원의 소속·직급·leaf 권한을 verified c
 
 #### 거절, 이의제기와 운영 판정
 
-verified company가 cross-company review를 거절하면 현재 구현 기준 3일의 이의제기 기간을 둔다. 이의제기 없이 기간이 끝나면 verified company를 유지하고 source cleanup을 시작한다.
+verified company가 cross-company review를 거절하면 3일의 이의제기 기간을 둔다. 이의제기 없이 기간이 끝나면 verified company를 유지하고 source cleanup을 시작한다.
 
 이의제기가 접수되면 운영자는 근거, 사용자 응답과 case revision을 확인하고 다음 중 하나를 판정한다.
 
@@ -85,7 +85,7 @@ verified company가 cross-company review를 거절하면 현재 구현 기준 3�
 - 회사 review를 다시 요구하고 새 응답 기한을 부여한다.
 - 인증을 취소하고 source company를 사업자 identity의 미인증 기준 회사로 복구한다.
 
-복구 판정은 현재 코드에서 이의제기 접수 사건에만 허용한다. verified company의 활성 소속과 pending 초대를 종료하고 verified company를 soft delete한 뒤, 사업자 identity를 `UNVERIFIED + source company`로 되돌린다. 모든 시점에서 가능한 일반 undo 기능으로 해석하지 않는다. cleanup이 이미 시작되어 source 데이터와 문서를 정리한 뒤의 복원을 현재 구현이 보장한다고 주장하지 않는다.
+복구 판정은 이의제기 접수 사건에만 허용한다. verified company의 활성 소속과 pending 초대를 종료하고 verified company를 soft delete한 뒤, 사업자 identity를 `UNVERIFIED + source company`로 되돌린다. 모든 시점에서 가능한 일반 undo 기능으로 해석하지 않는다. source 데이터와 문서를 정리하는 cleanup 시작 뒤에는 일반적인 원상 복구를 보장하지 않는다.
 
 #### 응답 기한 경과
 
@@ -101,13 +101,13 @@ cleanup 시작은 source 회사의 활성 소속과 pending 초대를 종료하�
 
 후속 cleanup job은 lease와 재시도 시각을 DB에 저장한다. 문서 purge가 끝난 뒤에만 남은 source 소유 데이터를 정리하고 case를 `CLEANUP_COMPLETED`로 닫는다. worker 실패나 서버 재시작이 source를 정상 회사로 되돌리지는 않으며, 저장된 상태에서 재시도한다.
 
-### 지원하는 동작과 제약
+### 사건과 운영 판정의 경계
 
 Backend는 cross-company와 in-place member review를 별도 case type으로 저장한다. 구성원 빠른 승인, 편집 후 승인, 수동 설정 결정, 대표자 승인과 finalization을 case revision 아래 처리한다.
 
 분쟁 조회는 이의제기 접수와 review 요청 후 응답 기한 경과를 서로 다른 운영 사유로 구분한다. 운영 판정 요청은 idempotency key와 request digest를 저장하며, 같은 key에 다른 판정을 보내면 충돌로 처리한다.
 
-Web 참고 구현은 일반 사용자용 merge case 조회·요청·구성원 검토·편집 후 승인·거절·finalization 화면을 제공한다. 운영자 분쟁 판정 화면까지 이 저장소가 제공한다고 가정하지 않는다.
+일반 사용자의 합치기 검토와 Mate 관리자의 분쟁 판정은 권한과 책임을 분리한다.
 
 ## 결과와 trade-off
 
@@ -127,12 +127,9 @@ Web 참고 구현은 일반 사용자용 merge case 조회·요청·구성원 �
 - cleanup 시작 뒤에는 일반적인 원상 복구가 보장되지 않으므로 운영 판정 시점과 증거 보존이 중요하다.
 - 회사·case·membership·문서 작업의 잠금 순서와 멱등 처리를 계속 유지해야 한다.
 
-## 근거
+## 계약 검증 기준
 
-- [회사 인증 충돌과 병합 수명주기 구현](https://github.com/mate-pjt/mate-backend/pull/70)은 두 충돌 선택, cross-company/in-place case, 구성원 review, finalization과 cleanup을 연결했다.
-- [회사 등록 분쟁 운영 판정 구현](https://github.com/mate-pjt/mate-backend/pull/73)은 이의제기와 응답 기한 경과를 구분하고, 유지·재검토·제한된 인증 취소/복구 판정을 추가했다.
-- [회사 병합 Web 참고 구현](https://github.com/mate-pjt/mate-web-reference/pull/8)은 빠른 승인, 편집 후 승인, 수동 설정과 최종 합치기 조건을 화면 흐름으로 검증했다.
-- 현재 domain policy 테스트는 review 요청이 있는 응답 지연을 운영 심사 대상으로 만들고, 인증 취소/복구는 이의제기 사유에서만 허용함을 확인한다.
+검증 기준은 case revision과 대표자 승인, finalization 원자성, 재시도 가능한 cleanup, 이의제기와 응답 지연의 구분 및 허용된 운영 판정의 멱등성이다.
 
 ## 관련 문서
 

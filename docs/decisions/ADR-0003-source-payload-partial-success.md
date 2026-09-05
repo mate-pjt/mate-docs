@@ -68,13 +68,9 @@ JSON envelope 자체를 읽을 수 없거나 Job/원본 연결 불변식이 깨�
 - 일부 domain 결과가 이미 반영된 상태를 UI와 운영 지표에서 설명해야 한다.
 - 구매품목의 예외처럼 payload type별 의미 차이를 공통 상태만 보고 추측하면 안 된다.
 
-## 현재 구현 근거
+## 계약 검증 기준
 
-- 공통 processing Job은 item, 성공, 실패와 제외 건수를 저장하고 terminal count 제약을 적용한다.
-- 공고, 면허, 참가가능지역, 기초금액과 결과 finalizer는 item 실패를 격리하고 결과·실패 기록·Job 상태를 한 transaction에서 확정한다.
-- 구매품목 migration과 finalizer는 전 품목 실패를 허용하는 부분 성공 예외를 명시한다.
-- Readiness 집계는 부분 성공 Job 수와 실패 item 수를 별도로 반환한다. 전체 실패 Job은 성공 완료의 근거가 아니며, operation별 정책에 따라 완료 요청 전에 복구를 요구하거나 complete 단계에서 `PARTIALLY_FAILED` 또는 `FAILED`로 확정한다.
-- Finalizer와 persistence test는 count 불변식, 원자적 완료와 상태 선택을 검증한다.
+검증 기준은 item별 오류 격리, terminal count 합계, 결과·실패 증거·Job 상태의 원자성, 구매품목의 명시적 부분 성공 예외와 operation별 readiness 판정이다.
 
 ## 관련 문서
 

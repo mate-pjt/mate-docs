@@ -41,7 +41,7 @@ Job의 큰 수명주기는 통일하고 세부 결과는 성공·실패·제외 
 
 상태 하나에 모든 세부 의미를 넣지 않는다. `itemCount`, `successCount`, `failureCount`, `excludedCount`, 시도 횟수, 오류 요약과 item failure가 상태를 보충한다. `PARTIALLY_PROCESSED`의 payload별 정확한 판정은 [ADR-0003](ADR-0003-source-payload-partial-success.md)을 따른다.
 
-기존 `PROCESSED_WITH_ERRORS` 이름은 DB migration에서 `PARTIALLY_PROCESSED`로 변경했다. 새 schema, enum, API와 문서는 옛 이름을 호환용 별칭으로 계속 노출하지 않는다. 과거 기록을 설명할 때만 이전 명칭이었다고 밝힌다.
+`PARTIALLY_PROCESSED`를 schema, enum, API와 문서의 공통 명칭으로 사용한다. 이전 명칭 `PROCESSED_WITH_ERRORS`는 과거 기록을 해석할 때만 설명하며 호환용 별칭으로 노출하지 않는다.
 
 Domain 상태와 이 상태를 섞지 않는다. 예를 들어 공고의 게시·마감·개찰 상태나 회사 인증 상태는 별도 업무 개념이다. Source Payload 원본도 processing 실패 때문에 삭제하거나 “실패한 원본”으로 다시 정의하지 않는다.
 
@@ -60,13 +60,9 @@ Domain 상태와 이 상태를 섞지 않는다. 예를 들어 공고의 게시�
 - `PARTIALLY_PROCESSED`의 세부 허용 조건은 payload type별 계약을 확인해야 한다.
 - DB constraint, Kotlin enum, serializer, 집계와 문서를 함께 바꿔야 용어가 다시 갈라지지 않는다.
 
-## 현재 구현 근거
+## 계약 검증 기준
 
-- 공통 `NaraSourcePayloadJobStatus` enum과 processing Job table이 여섯 상태를 사용한다.
-- Migration은 저장된 `PROCESSED_WITH_ERRORS`를 `PARTIALLY_PROCESSED`로 바꾸고 이전 이름을 제거했다.
-- DB constraint는 terminal count 합계, `PROCESSED`의 실패 0건과 payload별 부분 성공 조건을 검사한다.
-- Worker recovery와 readiness query는 공통 상태를 pending, retry 가능, 부분 성공과 전체 실패로 집계한다.
-- Enum, finalizer, persistence와 readiness test가 같은 이름과 전이 의미를 검증한다.
+Enum, DB 제약, serializer, worker와 readiness가 동일한 상태 용어와 terminal count·전이 의미를 사용해야 한다.
 
 ## 관련 문서
 

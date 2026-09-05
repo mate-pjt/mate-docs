@@ -29,7 +29,7 @@ Google 인증
 - Mate Account의 상태, 약관 동의, 회사 소속과 권한은 Google이 아니라 Mate가 관리한다.
 - 브라우저는 redirect와 cookie를 운반하고, Mate Web은 callback 완료와 세션 갱신 순서를 조율한다.
 
-현재 지원되는 사용자 소셜 인증 제공자는 Google 하나다. Naver 인증 성공 경로와 로컬 비밀번호 로그인은 현재 committed `main`의 계약에 없다.
+사용자 소셜 인증 제공자는 Google 하나다. 로그인·가입의 identity는 Google이 검증한 provider subject를 기준으로 한다.
 
 ## 문서를 읽을 때 혼동하지 않을 값
 

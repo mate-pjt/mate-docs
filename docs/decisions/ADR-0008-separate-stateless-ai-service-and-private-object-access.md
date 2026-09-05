@@ -106,15 +106,9 @@ OCR의 업무 요청·응답 계약과 공통 분석 규칙은 provider와 분�
 - Paddle 모델의 메모리 사용량, 프로세스 시작 뒤 모델을 처음 적재하는 시간과 worker 교체 시간을 AI 실행 환경에서 별도로 관리해야 한다.
 - 서로 다른 provider가 같은 업무 의미를 내도록 공통 요청·응답 검증과 품질 기준을 유지해야 한다.
 
-## 검증과 근거
+## 계약 검증 기준
 
-- Backend 구현은 DB의 OCR Job을 lease로 선점하고, 각 시도에 2분짜리 exact-version GET URL을 새로 발급한 뒤 동기 Mate AI 응답을 저장하거나 재시도한다.
-- Backend의 객체 저장소 설정은 자격증명 선택과 presigner를 소유한다. Mate AI 요청에는 저장소 자격증명이나 bucket·key 대신 presigned URL, checksum과 처리 식별 정보만 포함한다.
-- Mate AI 애플리케이션에는 DB client, callback 처리와 S3 SDK가 없고, 내부 token으로 보호된 capability endpoint와 health/readiness endpoint만 조립된다.
-- AI 설정과 테스트는 local 기본값이 Codex CLI이고 `test`·`production`에서는 Paddle이 기본이며 Codex CLI를 거부하는지 검증한다.
-- Downloader와 API 테스트는 host allowlist, redirect 거부, 크기 제한, checksum 불일치, 내부 인증과 URL·checksum 비노출을 검증한다.
-- Worker 테스트는 모델 적재 실패와 timeout 동안 readiness가 내려가고 worker 교체 뒤 회복하는지를 검증한다. 무상태 경계가 모델 process lifecycle을 없애는 결정은 아니다.
-- 저장소에서 확인되는 배포 근거는 Paddle dependency와 모델을 포함한 Docker image 및 명시적 로컬 image 검증 profile까지다. 실제 production 배치 방식과 network topology는 확인할 수 없으므로 이 ADR에서 단정하지 않는다.
+검증 기준은 객체 버전·짧은 URL 수명·checksum 일치, host allowlist·redirect 거부·크기 제한, 내부 인증과 비밀값 비노출이다. 모델 적재 실패·timeout·worker 교체는 readiness로 구분하며, 무상태 경계가 모델 process lifecycle을 없애지는 않는다.
 
 ## 관련 문서
 

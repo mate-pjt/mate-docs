@@ -72,13 +72,9 @@ Count, page와 후속 fact 조회는 한 `REPEATABLE_READ` transaction에서 같
 - 같은 snapshot을 위한 transaction과 안정 정렬 key가 query 비용을 늘린다.
 - 기존의 분류를 사용하지 않는 공개 query까지 이 ADR의 row 계약으로 간주해서는 안 된다.
 
-## 현재 구현 근거
+## 계약 검증 기준
 
-- Backend classification row source는 공사, 0개, 1개와 다중 분류를 위 표의 row로 투영한다.
-- Public view와 admin persistence test는 count와 page가 같은 row 집합을 사용하고 여러 page에서 identity가 안정적인지 검증한다.
-- 정렬 test는 `1, 2, 10`과 정수 범위를 넘는 긴 분류번호의 순서를 검증한다.
-- Public/admin service는 목록 조립을 `REPEATABLE_READ` transaction에서 수행한다.
-- Web 참고 구현은 분류번호별 row를 유지하고 detail URL에 해당 `bidClsfcNo`를 전달한다.
+검증 기준은 공사·분류 0개·1개·여러 개의 row identity, count와 page의 동일 집합, 숫자 범위를 넘는 분류번호의 안정 정렬, 동일 snapshot과 detail URL의 bidClsfcNo 일치다.
 
 ## 관련 문서
 

@@ -94,7 +94,7 @@ case가 만들어질 때 당시 source의 활성 구성원을 검토 대상 snap
 
 인증 회사에 활성 대표자 직급 구성원이 이미 있는데 source 구성원을 새 대표자로 선택하면, 현재 대표자의 별도 승인이 필요하다. 승인에는 선택한 대표자 후보 집합과 case revision을 함께 묶는다. 후보 결정이 바뀌면 예전 승인을 재사용할 수 없다.
 
-현재 구현에서 인증 회사의 활성 대표자가 0명인 경우에는 이 별도 승인이 필요하지 않다. 이때 merge 검토가 복수 source 구성원을 대표자로 선택하는 것도 코드와 테스트에서 허용된다. 반대로 일반 소속 신청·초대는 활성 대표자가 이미 있으면 새 대표자 승인을 막는다. 두 계약을 하나로 추정하지 않는다.
+인증 회사에 활성 대표자가 없다면 기존 대표자의 별도 승인은 요구하지 않으며, 합치기 검토에서는 복수 source 구성원을 대표자로 선택할 수 있다. 일반 소속 신청·초대는 활성 대표자가 이미 있으면 새 대표자 승인을 허용하지 않는다. 대표자 승인 규칙은 경로별로 구분한다.
 
 ### 수동 설정
 
@@ -128,9 +128,9 @@ cross-company finalization은 한 transaction에서 다음을 함께 확정한�
 - source 회사: soft delete하고 사업자 identity의 source 연결을 제거한다.
 - case: 실제 이전 인원 수와 완료 시각을 남기고 `FINALIZED`로 바꾼다.
 
-in-place finalization은 승인한 기존 소속의 직급·권한을 같은 회사 안에서 바꾸고, 거절한 기존 소속은 `REMOVED`로 끝낸다. 최초 인증자 소속은 검토 대상 snapshot에서 제외되어 회사에 관리자가 남는다.
+in-place finalization은 승인한 기존 소속의 직급·권한을 같은 회사 안에서 바꾸고, 거절한 기존 소속은 `REMOVED`로 끝낸다. 최초 인증자 소속은 검토 대상 snapshot에서 제외된다. 이 제외 여부와 별개로 최종화 후 회사에는 모든 leaf를 가진 활성 관리자가 최소 한 명 남아야 한다.
 
-중요한 지원하는 동작과 제약가 있다. 성공한 review finalization은 `FINALIZED`로 끝나며 현재 Backend `main`에서는 그 경로가 `CLEANUP_PENDING` job을 만들지 않는다. 아래 비동기 cleanup은 보호 기회를 사용하지 않은 source, 거절 후 이의가 없는 source, 또는 운영자가 인증 회사 유지를 판정한 source를 정리하는 별도 종료 경로다. 모든 `FINALIZED` case가 나중에 `CLEANUP_COMPLETED`가 된다고 쓰면 현재 계약과 다르다.
+성공한 구성원 검토의 `FINALIZED`와 source 정리의 `CLEANUP_COMPLETED`는 서로 다른 종료 의미다. 아래 비동기 cleanup은 보호 기회를 사용하지 않은 source, 거절 후 이의가 없는 source, 또는 운영자가 인증 회사 유지를 판정한 source를 정리하는 경로다. 상태 이름만으로 구성원 이전과 문서·데이터 정리가 같은 시점에 끝났다고 판단하지 않는다.
 
 ## 거절과 이의제기
 
@@ -221,17 +221,9 @@ cleanup job은 한 worker만 처리하도록 lease를 잡고, 문서 purge가 �
 | Backend | 회사·case·소속을 잠그고 revision, actor leaf, finalization 원자성, cleanup lease와 재시도를 집행한다. | Web 화면의 버튼 상태나 구현자의 설명을 사실 원천으로 삼지 않는다. |
 | cleanup worker | 예약된 문서 purge 완료를 기다린 뒤 허용된 source 소유 데이터를 정리한다. | 실패 시 source를 자동 복구하거나 사건 이력을 지우지 않는다. |
 
-## 지원하는 동작과 제약
+## 분쟁 처리의 경계
 
-현재 Backend에서 확인되는 것은 두 충돌 선택, cross-company와 in-place case, 7일 보호, source 신청, 구성원 1명·선택 목록·source 직급 단위 결정, 편집 승인, 수동 설정 결정, 대표자 승인, 거절, 3일 이의제기, 문의, finalization, 운영 판정, 제한된 인증 취소·source 복구와 lease 기반 cleanup이다.
-
-현재 계약으로 가정하지 않는 것은 다음과 같다.
-
-- 7일 또는 3일을 법적 소유권 판단 기간으로 보는 해석
-- 검토 요청 뒤 응답 기한이 지나면 자동으로 인증을 취소하는 기능
-- cleanup이 시작된 뒤 모든 source 데이터와 문서를 완전 복원하는 일반 undo
-- 성공한 `FINALIZED` case를 현재 cleanup worker가 자동으로 `CLEANUP_COMPLETED`로 옮기는 흐름
-- 일반 사용자용 Web 참고 구현에 Mate 관리자 분쟁 판정 화면까지 포함되어 있다는 가정
+7일 보호와 3일 이의제기는 서비스의 응답 기회이며 법적 소유권 판단 기간이 아니다. 검토 요청 뒤 응답 기한이 지나도 자동으로 인증을 취소하지 않는다. Cleanup 시작 뒤에는 모든 source 데이터와 문서를 완전 복원하는 일반 undo를 보장하지 않는다. 일반 사용자 검토와 Mate 관리자 분쟁 판정은 별도의 권한을 요구한다.
 
 ## 관련 문서
 

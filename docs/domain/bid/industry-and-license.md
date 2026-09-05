@@ -190,7 +190,7 @@ OR 약국
 
 ## Mate 화면용 업종 대분류
 
-화면용 대분류는 현재 구현되어 있다. `industry_categories`와 `industry_category_mappings`가 나라장터 공식 분류와 별개인 탐색용 분류를 제공한다.
+`industry_categories`와 `industry_category_mappings`가 나라장터 공식 분류와 별개인 탐색용 분류를 제공한다.
 
 한 업종은 여러 화면 대분류에 연결될 수 있다. 대표·보조 분류를 정하지 않으며, 활성 분류와 매핑만 필터 조회에 사용한다.
 

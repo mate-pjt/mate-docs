@@ -67,13 +67,9 @@ A값 항목을 코드 enum이 아니라 versioned definition으로 관리한다.
 - 잘못 승인한 version을 제자리 수정할 수 없으므로 새 유효 구간과 재처리로 바로잡아야 한다.
 - 승인 완료와 모든 과거 공고의 재계산 완료 사이에 시간이 존재한다.
 
-## 현재 구현 근거
+## 계약 검증 기준
 
-- Migration은 definition, 공고별 A값 component와 reprocess request table 및 여덟 system definition을 만든다.
-- DB 제약과 trigger는 승인 구간 중첩과 승인 뒤 component code 변경을 막는다.
-- 승인 adapter는 관련 definition을 일정한 순서로 잠그고, 멱등 replay, 이전 구간 종료와 reprocess request 생성을 한 transaction에서 처리한다.
-- Reprocess worker는 payload ID cursor, batch, item failure와 저장된 retry schedule을 사용한다.
-- Persistence test는 신규 후보 수렴, 승인 충돌, 유효기간, 재처리 재개와 `A_VALUE` 우선 freshness 규칙을 검증한다.
+검증 기준은 후보 수렴, 승인 구간 충돌 방지, 승인과 재처리 예약의 원자성, cursor·실패 증거를 이용한 재개와 A_VALUE 우선 freshness다.
 
 ## 관련 문서
 

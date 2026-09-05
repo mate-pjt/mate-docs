@@ -111,13 +111,9 @@ OCR과 날짜 검사를 통과한 뒤 다음 공식 확인을 별도로 수행�
 - 외부 API 장애는 인증 완료를 지연시키며, 제한된 재시도와 운영 확인이 필요하다.
 - `UNVERIFIED`, `VERIFIED`, 기존 `LEGACY`를 화면과 조회에서 혼동하지 않아야 한다.
 
-## 근거
+## 계약 검증 기준
 
-- [사업자등록증명 30일 유효성 구현과 경계 테스트](https://github.com/mate-pjt/mate-backend/pull/65)는 당일과 30일 전을 허용하고 31일 전과 미래 발급일을 거절한다.
-- [미인증 등록과 인증 전환 구현](https://github.com/mate-pjt/mate-backend/pull/66)은 두 등록 경로와 사업자 identity를 분리했다.
-- [인증 등록의 이른 충돌 확인 보강](https://github.com/mate-pjt/mate-backend/pull/71)은 이미 인증된 회사가 있을 때 추가 등록 입력 전에 소속 신청으로 보내고, 문서만으로 시작한 등록도 현재 proposal로 완료하게 했다.
-- [회사 등록 Web 참고 구현](https://github.com/mate-pjt/mate-web-reference/pull/4)은 사업자번호 미인증 경로와 사업자등록증명 경로를 다른 화면 흐름으로 연결했다.
-- 현재 Backend 검증 서비스는 국세청 진위 일치와 계속사업 상태를 먼저 요구하고, 통과한 경우에만 나라장터 제안값을 조회한다.
+검증 기준은 발급일 경계, 국세청 진위와 계속사업의 선행 확인, 두 등록 경로의 identity 분리, 충돌 재검사와 현재 proposal·document version의 일치다.
 
 ## 관련 문서
 

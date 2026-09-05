@@ -93,13 +93,9 @@ Collection run의 readiness는 run ID와 operation이 같은 공통 Job을 집�
 - 일시 오류와 영구 데이터 오류를 구분하고 payload 종류별 timeout·최대 시도 정책을 관리해야 한다.
 - 파싱 단계와 최종 transaction 사이에 시간이 있으므로 token을 모든 최종 갱신 조건에 일관되게 적용해야 한다.
 
-## 검증과 근거
+## 계약 검증 기준
 
-- 현재 공고 목록, 면허제한, 참가가능지역, 기초금액, 구매품목과 개찰·낙찰 결과 원본 처리가 공통 Job 상태와 payload type을 사용한다.
-- Ingest 서비스와 테스트는 Job과 원본의 원자적 저장, request key 중복 접수, commit 이후 제출과 완료 operation의 신규 접수 거부를 검증한다.
-- 선점·복구 테스트는 처리 가능한 상태만 조건부로 선점하고, stale `PROCESSING` Job과 재시도 대기 Job을 다시 제출하며, 최대 시도를 소진한 Job을 실패로 닫는지 확인한다.
-- 완료 처리 테스트는 현재 processing token을 가진 worker만 도메인 결과와 최종 상태를 함께 확정할 수 있는지 확인한다.
-- Readiness 테스트는 pending, 부분 성공, 전체 실패, item 수 불변식과 complete 시점의 재검사를 독립적으로 검증한다.
+검증 기준은 Job·원본의 원자적 접수, commit 이후 제출, 조건부 선점, stale·재시도 복구, 시도 소진, processing token의 배타성과 complete 시점 재검사다.
 
 ## 관련 문서
 

@@ -76,12 +76,9 @@ Backend 내부의 DB Job 복구나 제품 업무용 스케줄러는 이 결정�
 - Airflow와 Backend 사이의 내부 인증, API 버전, timeout과 재시도 의미를 함께 관리해야 한다.
 - 한 번의 DAG 성공만으로 데이터가 완전하다고 판단할 수 없으므로 readiness와 operation 완료 계약이 필요하다.
 
-## 검증과 근거
+## 계약 검증 기준
 
-- 현재 정기 수집 DAG는 시간 window를 만들고, 나라장터 응답을 페이지별로 Backend에 전달하며, readiness sensor를 거쳐 operation을 완료한다.
-- DAG 구조 검증은 페이지 전달이 readiness를 우회하지 않는지, 대기 작업이 실행 자리를 계속 차지하지 않는지, 동일 DAG를 반복 해석해도 구조가 같은지를 확인한다.
-- Backend는 collection run, Source Payload ingest, readiness와 operation 완료·실패 API를 제공하며 원본 처리 상태를 DB에서 집계한다.
-- 현재 파이프라인은 원본 JSON 대신 페이지 수와 식별 정보만 XCom에 남기도록 검증한다.
+수집 경계의 검증 기준은 원본 JSON의 DB 보존, XCom의 식별 정보 제한, readiness를 거친 operation 완료와 재해석 가능한 DAG 구조다.
 
 ## 관련 문서
 
