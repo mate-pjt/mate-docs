@@ -204,9 +204,9 @@ Source Payload Job의 `FAILED`도 terminal이므로 단계 전환 자체는 가�
 
 Airflow가 중간 readiness를 통과했더라도 최종 권위는 Backend complete transaction이다. complete는 동시 도착이나 잘못된 집계로 불변식이 바뀌지 않았는지 다시 확인한다.
 
-## 확인된 경계와 남은 불확실성
+## 설정과 책임의 경계
 
-- 이 문서는 저장소의 현재 DAG, 서비스, 테스트 계약을 기준으로 한다. 실제 배포 환경의 schedule override와 환경변수 값은 확인하지 않았다.
+- 실제 실행 일정과 제한값은 DAG·서비스의 기본 설정과 배포 환경의 schedule override·환경변수를 함께 확인한다.
 - 면허제한 단건 DAG는 정기 보강 Run과 다른 복구 경로다. 두 경로의 운영 우선순위는 코드만으로 정하지 않는다.
 - 사용자 조회의 세부 표시 문구는 이 문서가 아니라 도메인·API 문서의 상태 매핑을 따른다.
 

@@ -71,7 +71,7 @@ flowchart LR
 
 `accounts.email`은 로그인 identity가 아니라 Account profile의 연락용 snapshot이다. 인증 응답과 팀원 연락 정보도 이 값을 사용한다.
 
-현재 인증 흐름은 가입할 때 Google 확인 이메일을 이 필드에 복사한다. 이후 Google 로그인을 다시 해도 이 Account 이메일을 자동으로 새 Google 이메일로 덮어쓰지 않는다. committed `main`의 인증 API에서는 연락용 이메일을 변경하는 endpoint도 확인되지 않았으므로, 이 문서는 변경 화면이나 변경 절차가 구현됐다고 주장하지 않는다.
+가입할 때 Google 확인 이메일을 Account 연락용 이메일에 복사한다. 이후 Google 로그인을 다시 해도 이 값을 새 Google 이메일로 자동으로 덮어쓰지 않는다.
 
 ### 4.3 social identity의 최근 Google 확인 이메일
 
@@ -150,18 +150,17 @@ Google callback 검증 뒤 `GOOGLE + sub`가 이미 저장돼 있으면 Mate는 
 
 - Google 이메일을 로그인 key로 쓰는 별도 색인
 - Google 비밀번호
-- Mate 사용자용 로컬 password hash: Google 전환 migration에서 제거됐다.
+- Mate 사용자용 로컬 password hash
 - Google access token 또는 Google refresh token
 - Mate access JWT 원문을 session DB 행에 저장한 값
 - Mate refresh credential 원문: DB에는 digest만 저장한다.
 
-## 9. 책임 경계와 확인하지 못한 것
+## 9. 책임 경계
 
 - Google은 `sub`와 서명된 claim을 발급하지만 Mate Account 상태나 회사 권한을 결정하지 않는다.
 - Mate Backend는 identity 연결, Account 상태, 가입 동의와 session을 결정한다.
-- 이메일이 실제로 수신 가능한지에 대한 별도 Mate 이메일 인증 절차는 현재 Google 소셜 가입 흐름에서 확인되지 않았다. 신규 가입 근거는 Google의 `email_verified=true`다.
-- Account 병합, 사용자가 직접 social identity를 연결·해제하는 API, Google 외 provider 성공 경로는 committed `main`의 인증 계약에서 확인되지 않았다.
-- 실제 운영 DB의 Account·identity 연결 상태와 Google에서 이메일이 바뀌는 구체적 정책은 저장소만으로 확인할 수 없다.
+- 신규 가입 이메일의 확인 근거는 Google의 `email_verified=true`다. 알림 수신 이메일의 선택·인증은 로그인 identity와 구분한다.
+- 실제 Account·identity 연결 상태는 운영 데이터로 확인한다. Google 이메일 정책과 Mate의 identity 연결 규칙을 같은 것으로 추정하지 않는다.
 
 ## 관련 문서
 

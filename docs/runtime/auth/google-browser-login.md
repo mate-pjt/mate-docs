@@ -243,7 +243,7 @@ callback 실패 redirect에는 provider 내부 응답이나 비밀값을 싣지 
 | `mate_social_signup` cookie | 가입 ticket | HttpOnly, SameSite=Lax, 가입 API path 전용, 가입 거래 만료까지만 유지 |
 | `mate_oauth_session_completion` cookie | 새 session의 초기 refresh credential | HttpOnly, SameSite=Lax, completion endpoint 전용, 최대 5분 |
 | `mate_refresh_token` cookie | 표준 refresh credential | HttpOnly, SameSite=Lax, `/api/v1/auth` path, session 절대 만료까지 |
-| Web 메모리 | Mate access JWT와 인증 응답 | API 호출에 쓰며 localStorage·sessionStorage에 저장하는 코드는 현재 참고 구현에 없다. |
+| Web 메모리 | Mate access JWT와 인증 응답 | API 호출에 쓰며 localStorage·sessionStorage에 영구 저장하지 않는다. |
 
 cookie는 host-only이며 현재 기본 설정은 `Secure=true`다. 실제 배포 응답에서 설정이 그대로 적용됐는지는 저장소만으로 확인하지 않았다.
 
@@ -281,7 +281,7 @@ Google callback의 `code`와 `state`가 브라우저 기록에 어떻게 남는�
 
 Backend는 cookie를 사용하는 completion·refresh·logout 요청에서 exact frontend Origin을 검증하고, credentials CORS도 한 개의 정확한 frontend origin만 허용한다. callback GET은 Google redirect를 받아야 하므로 같은 방식의 Web Origin POST가 아니라 `state`와 attempt cookie binding으로 왕복을 검증한다.
 
-## 9. 현재 확인할 수 없는 운영 사실
+## 9. 운영 환경에서 확인할 경계
 
 - 실제 배포의 frontend origin, Google client ID·secret, callback URI와 OAuth encryption/JWT key 값
 - Google Console에 등록된 redirect URI가 배포 설정과 일치하는지

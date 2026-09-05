@@ -65,14 +65,9 @@ Import는 회사를 잠근 뒤에도 사용자의 활성 소속을 다시 확인
 - 회사 기본값 응답과 저장 snapshot 응답은 source와 version 의미가 다르다.
 - 전체 교체 동작은 회사에서 오지 않은 기존 개인 field도 초기화하므로 UI에서 이를 분명히 알려야 한다.
 
-## 현재 구현 근거
+## 계약 검증 기준
 
-- Backend personal filter service는 `SAVED`, `COMPANY_DEFAULT`, `EMPTY_DEFAULT` 순서로 조회한다.
-- 저장 snapshot이 없는 조회는 회사 값을 투영하지만 계정 filter row를 만들지 않는다.
-- Reset test는 빈 snapshot을 저장한 뒤 회사 기본값이 다시 적용되지 않는지 검증한다.
-- Import test는 회사 projection이 전체 snapshot을 교체하고, 소속 변경·version conflict 때 기존 snapshot을 보존하는지 검증한다.
-- Persistence schema는 계정마다 한 snapshot과 version을 저장하며 개인 mutation은 회사 데이터를 쓰지 않는다.
-- Web 참고 구현은 일반 저장·비우기와 `회사 정보로 필터 가져오기`를 서로 다른 명시적 동작으로 제공한다.
+검증 기준은 SAVED·COMPANY_DEFAULT·EMPTY_DEFAULT의 우선 관계, 조회의 무저장, 명시적 빈 snapshot, 전체 교체 import, 소속·version 충돌 시 보존과 개인 mutation의 회사 데이터 비변경이다.
 
 ## 관련 문서
 

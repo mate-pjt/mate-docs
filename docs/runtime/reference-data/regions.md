@@ -15,9 +15,9 @@
 | research snapshot | 특정 시점 외부 자료로 재현한 CSV와 원본 파일 묶음 |
 | runtime refresh | 운영 중 새 외부 자료를 자동 수집·검증·DB 반영하는 실행 |
 
-현재 저장소에는 재현 가능한 research snapshot과 이를 반영한 migration이 있다. 지역 기준정보를 주기적으로 갱신하는 runtime refresh는 구현되어 있지 않다.
+지역 기준정보는 출처를 보존한 research snapshot을 재현하고 검증한 seed로 반영한다. 공고별 참가가능지역 수집과 마스터 자료 갱신은 서로 다른 책임이다.
 
-## 현재 데이터 흐름
+## 자료 재현과 반영 흐름
 
 ```mermaid
 flowchart LR
@@ -80,8 +80,6 @@ region_search_mapping_evidence_seed.csv
 = runtime refresh
 ```
 
-현재 구현은 첫 번째를 제공하고 두 번째를 제공하지 않는다.
-
 ## Seed에서 현재 Backend 마스터까지
 
 지역 테이블 구조는 참가가능지역 모델 migration에 있고, 실제 seed는 뒤 migration에 포함된다.
@@ -139,11 +137,9 @@ target은 과거 지역일 수 있으므로 비활성이어도 된다. `include_
 
 체크인된 V14 seed 후보는 모두 `NEEDS_REVIEW`, `auto_apply=false`다. migration 직후 상태만 놓고 보면 이 후보들은 운영 검색 범위를 넓히지 않는다.
 
-운영 DB에서 누군가 검토 상태를 바꿨는지는 저장소만으로 확인할 수 없다. 현재 Backend 코드에는 후보를 검토·승인하는 전용 runtime API나 자동 승인 작업이 확인되지 않았다.
+운영 검색 적용 여부는 실제 매핑의 검토 상태, 적용 스위치와 유효기간으로 판단한다. Seed의 초기 상태만으로 배포 이후 승인 여부를 추정하지 않는다.
 
-## 현재 `mate-pipelines`가 하는 일
-
-현재 pipelines에는 지역 기준정보 refresh DAG나 collector가 없다.
+## 공고별 참가가능지역 수집의 경계
 
 지역과 관련해 실제로 수행하는 일은 `nara_bid_notice_enrichment_sync`의 참가가능지역 operation이다.
 
@@ -156,16 +152,6 @@ target은 과거 지역일 수 있으므로 비활성이어도 된다. `include_
 
 이 흐름은 공고별 참가가능지역을 갱신할 뿐, `regions`, `region_names`, `region_search_mappings` 자체를 새 외부 공식 자료로 갱신하지 않는다.
 
-따라서 새 행정구역 개편이 생기면 현재 운영 흐름은 자동으로 다음을 수행하지 않는다.
-
-- code.go.kr 새 게시물 발견과 첨부 다운로드
-- HWP/HWPX 또는 XLSX 안전 추출
-- 기존 seed와의 diff·provenance 검증
-- 지역 마스터 upsert migration 생성
-- 검색 매핑 후보 누적과 운영자 승인
-
-이 기능을 추가하려면 별도 runtime 설계가 필요하다. 현재 참가가능지역 DAG에 암묵적으로 포함됐다고 가정하면 안 된다.
-
 ## 변경 시 지켜야 할 경계
 
 - 원본 공식 파일과 파생 CSV를 같은 증거로 취급하지 않는다.
@@ -175,14 +161,13 @@ target은 과거 지역일 수 있으므로 비활성이어도 된다. `include_
 - 휴리스틱 후보를 검토 없이 `APPROVED`로 만들지 않는다.
 - 승인과 실제 검색 적용 스위치를 각각 검산한다.
 - 새 evidence가 생겼다고 기존 승인 규칙을 자동 삭제하지 않는다.
-- 자동 refresh가 없다면 seed가 최신이라는 표현을 쓰지 않는다.
+- Seed의 원천 기준일과 반영 이력을 확인하고, 재현 시각을 원천의 최신성으로 해석하지 않는다.
 
-## 확인된 경계와 남은 불확실성
+## 원천과 배포 검증의 경계
 
-- 현재 artifact의 공식 원본과 파생 한계는 조사 문서에서 확인했다. 외부 사이트의 오늘자 최신 게시물까지 다시 수집하지는 않았다.
-- 실제 배포 DB가 V13·V14까지 적용됐는지, 후보가 운영에서 수동 승인됐는지는 저장소만으로 확인할 수 없다.
-- HWP/HWPX를 포함한 모든 변경안내의 자동 추출 완전성은 보장되지 않는다.
-- 지역 기준정보 runtime refresh의 schedule, 승인 UI, rollback 정책은 아직 코드 계약이 아니다.
+- 원본 기준일·추출 형식·파생 한계는 조사 자료와 artifact의 provenance로 확인한다.
+- Migration 적용 이력과 매핑 승인 여부는 배포 DB에서 별도로 확인한다.
+- HWP/HWPX 등에서 자동 추출하지 않은 내용은 원본 증거로만 보존한다. 추출된 후보 목록이 모든 공식 변경 사건을 포함한다고 해석하지 않는다.
 
 ## 관련 문서
 

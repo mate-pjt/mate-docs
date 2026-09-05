@@ -30,7 +30,7 @@ Mate의 로그인은 외부 인증 제공자에게 사용자 인증을 맡기되
 
 ### Google과 Naver를 동시에 지원한다
 
-사용자 선택은 넓어지지만, 제공자마다 claim 검증, 장애 처리, 계정 연결과 탈취 방어를 별도로 검증해야 한다. 현재 Naver backend 계약과 동작 테스트가 없으므로 지원하는 것처럼 표시하지 않는다.
+사용자 선택은 넓어지지만, 제공자마다 claim 검증, 장애 처리, 계정 연결과 탈취 방어를 별도로 검증해야 한다. Google만을 인증 제공자로 정해 이 검증 경계를 한정한다.
 
 ### 이메일로 기존 Mate 계정을 찾는다
 
@@ -85,7 +85,7 @@ Backend의 provider enum과 OAuth endpoint는 Google만 제공한다. 공식 Goo
 
 Web 참고 구현은 callback과 가입 route에서 일반 refresh bootstrap을 건너뛴다. completion·refresh·logout·가입 완료처럼 같은 cookie를 바꾸는 요청은 가능한 브라우저에서 동일 origin Web Lock으로 직렬화한다. Web Locks를 지원하지 않는 브라우저에서는 한 탭 안의 순서만 보장하며, 탭 간 직렬화까지 보장한다고 주장하지 않는다.
 
-Naver 버튼은 비활성 "준비 중" 표시다. 현재 코드와 테스트는 Naver 인증 성공 경로를 제공하지 않는다.
+Google 외 제공자를 로그인 가능한 선택지로 표시하지 않는다.
 
 ## 결과와 trade-off
 
@@ -104,12 +104,9 @@ Naver 버튼은 비활성 "준비 중" 표시다. 현재 코드와 테스트는 
 - 제공자 장애가 로그인 시작과 callback에 직접 영향을 준다.
 - Google 외 제공자를 추가하려면 같은 수준의 검증과 계정 연결 정책을 다시 설계해야 한다.
 
-## 근거
+## 계약 검증 기준
 
-- [Backend Google 인증 구현과 테스트](https://github.com/mate-pjt/mate-backend/pull/63)는 `state`·브라우저 binding·`nonce`·PKCE, provider subject, callback completion과 browser session을 함께 도입했다.
-- [Web Google 인증 참고 구현과 테스트](https://github.com/mate-pjt/mate-web-reference/pull/1)는 전체 페이지 redirect, callback 전용 completion, 메모리 access token과 비활성 Naver 표시를 연결했다.
-- 현재 Backend의 `SocialAuthProvider`는 `GOOGLE`만 가지며, Web의 `GoogleAuthPanel`은 Naver 버튼을 disabled 상태로 렌더링한다.
-- 현재 completion transaction 테스트는 동일 초기 credential 재요청이 세션을 회전하지 않는 멱등 동작임을 확인한다.
+검증 기준은 state·브라우저 binding·nonce·PKCE·provider subject, 전용 completion handoff, 메모리 access token과 동일 초기 credential 재요청의 멱등성이다.
 
 ## 관련 문서
 

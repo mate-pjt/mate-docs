@@ -103,13 +103,9 @@ Collection run은 실행 추적 경계이지 모든 operation의 도메인 연�
 - `NO_ROWS`를 법적·업무적 의미로 과장하지 않도록 조회 API와 운영 화면에서 수집 상태임을 분명히 해야 한다.
 - 늦게 공개되는 데이터는 현재 run 기준 공고만으로 연결할 수 없어 operation별 예외 규칙이 필요하다.
 
-## 검증과 근거
+## 계약 검증 기준
 
-- 현재 통합 공고 수집 DAG는 30분 window를 기준으로 공고 목록과 보강 operation을 한 collection run에 등록하고, 페이지 전달 뒤 각각 readiness와 complete를 거친다.
-- Backend는 같은 run key의 재요청을 기존 run으로 돌려주고, run·operation·페이지 중복과 완료 뒤 신규 원본 접수를 제한한다.
-- Readiness 구현은 처리 중·성공·부분 성공·실패 Job 수를 집계하고, 완료 시 transaction에서 같은 조건을 다시 검증한다.
-- Backend 테스트는 빈 공고 목록, 대상 없는 보강 작업, run 밖 item 제외, 처리 중 Job, 전체 실패 Job과 동시 완료 요청을 서로 다른 상태로 검증한다.
-- 기초금액, 구매품목과 개찰·낙찰 결과 구현은 공통 run을 사용하면서도 대상 snapshot과 완료 조건을 operation별로 확장한다.
+검증 기준은 빈 공고 목록, 대상 없는 보강, run 밖 item, pending·전체 실패 Job, 동시 complete를 구분하는 완료 불변식과 run·page key의 멱등성이다.
 
 ## 관련 문서
 

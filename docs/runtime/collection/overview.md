@@ -211,11 +211,7 @@ Backend는 operation을 `COMPLETED`, `PARTIALLY_FAILED`, `FAILED` 가운데 하�
 Backend는 해당 operation을 `FAILED`로 닫고, 직접 후속 operation이 시작 전이면 `SKIPPED`,
 이미 작업이 시작됐다면 `ABORTED`로 원자적으로 종료한다.
 
-현재 failure finalizer 적용 범위는 DAG마다 같지 않다.
-기초금액 window, 구매품목, 개찰·낙찰 결과 경로는 명시적 failure 호출을 갖지만,
-통합 공고 수집의 공고 목록·면허제한·참가가능지역 Task 실패가 모두 같은 방식으로
-Backend Run을 terminal 처리하는 것은 아니다.
-따라서 Airflow DagRun 실패만 보고 Backend Run도 이미 `FAILED`라고 가정하면 안 된다.
+Airflow DagRun 상태와 Backend Run 상태는 별도 장부다. 실패 전달·재시도와 Backend operation의 terminal 상태를 함께 확인하고, DagRun 실패만으로 Backend Run의 종료를 추정하지 않는다.
 
 ## 전체 순서
 

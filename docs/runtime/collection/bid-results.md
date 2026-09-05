@@ -217,9 +217,9 @@ expected page 불변식 위반, pending target 또는 pending Job이 하나라�
 
 Airflow readiness는 중간 관찰이고 Backend complete transaction이 최종 권위다. complete 뒤 응답만 유실된 재시도는 저장된 terminal 상태와 동일한 결과를 반환해야 한다.
 
-## 확인된 경계와 남은 불확실성
+## 설정과 원천 계약의 경계
 
-- 일정 표는 Backend 기본 설정값이다. 배포 환경에서 환경변수로 재정의됐는지는 확인하지 않았다.
+- 일정 표는 Backend 기본 설정값이다. 실제 실행 일정은 배포 환경의 override와 함께 확인한다.
 - 문서는 현재 12개 source operation 계약을 기준으로 한다. 나라장터가 응답 필드를 바꾸면 원문은 보존되지만 parser 실패가 늘 수 있다.
 - 최종 계약·화면 표시의 의미는 도메인 문서가 소유하고, 이 문서는 수집 실행의 완료 조건만 설명한다.
 

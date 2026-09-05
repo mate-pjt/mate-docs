@@ -82,20 +82,18 @@ Accepted
 
 변경 actor는 먼저 해당 행동의 leaf permission을 실제로 보유해야 한다. 새로 부여하는 권한 집합은 actor가 가진 leaf 집합의 부분집합이어야 하며, 비관리자가 ADMIN 집합을 부여할 수 없다.
 
-현재 코드에서 확인되는 직접 변경 규칙은 다음과 같다.
+일반 구성원의 직접 변경에는 다음 규칙을 적용한다.
 
 | 대상과 actor의 표시 권한 관계 | 처리 |
 |---|---|
 | actor보다 낮은 대상 | 필요한 leaf와 부분집합 조건을 만족하면 직접 변경 가능 |
-| actor와 동급인 대상 | 대상 승인 필요, 현재 직접 변경 API는 적용하지 않음 |
+| actor와 동급인 대상 | 대상 동의 없이 변경을 확정할 수 없음 |
 | actor보다 높은 대상 | 금지 |
 | 대표자 대상 | 비관리자는 금지, 관리자는 대상 승인 필요 |
 
 자기 권한 변경은 별도 self-demotion으로만 허용한다. 현재 집합에서 leaf를 제거하는 방향이어야 하고 새 leaf를 추가할 수 없으며, 대표자가 내려오려면 다른 custom position을 명시해야 한다. 마지막 관리자 불변식은 그대로 적용한다.
 
-### 지원하는 동작과 제약
-
-Backend의 `CompanyMembershipChangePolicy`가 actor·target·요청 집합을 분류하고, mutation service는 `DIRECT` 결과만 즉시 저장한다. `TARGET_APPROVAL_REQUIRED`는 현재 API 오류로 반환되며 같은 요청 안에서 변경을 확정하지 않는다. 즉, 동급이나 대표자 대상을 직접 변경하지 않는 규칙은 코드와 테스트에서 확인되지만, 일반 팀원 변경을 위한 별도 대상 승인 완료 workflow까지 구현됐다고 주장하지 않는다.
+### 관리자 불변식의 집행 경계
 
 변경 transaction은 회사를 먼저 잠그고 대상 소속의 version을 확인한 뒤 관리자 수를 센다. 변경 후에도 활성 관리자가 한 명 이상인지 다시 확인한다. 이 불변식은 여러 행을 함께 보는 규칙이므로 현재 애플리케이션 transaction이 주된 집행 경계다. DB에는 position의 회사 범위, 회사별 대표자 position 하나, 알려진 permission code와 소속 lifecycle 제약이 있지만, "활성 관리자 한 명 이상" 자체를 선언하는 단일 constraint는 없다. 새 쓰기 경로는 반드시 같은 transaction 정책을 사용해야 한다.
 
@@ -114,14 +112,11 @@ Backend의 `CompanyMembershipChangePolicy`가 actor·target·요청 집합을 �
 - position, permission 집합, preset과 표시 등급을 각각 이해해야 한다.
 - 새 leaf를 추가할 때 enum, DB 허용 code, ADMIN 전체 집합, 대표자 보강과 화면 정의를 함께 갱신해야 한다.
 - 활성 관리자 불변식이 애플리케이션 transaction에 의존하므로 우회 SQL이나 새 persistence 경로를 엄격히 제한해야 한다.
-- 동급 변경의 실제 승인 workflow가 필요해질 수 있으며, 그 전에는 사용자가 직접 완료할 수 없는 변경이 있다.
+- 동급·대표자 대상 변경은 요청자의 권한과 별개로 대상의 동의를 요구한다.
 
-## 근거
+## 계약 검증 기준
 
-- [회사 권한·직급 기반 구현과 migration 테스트](https://github.com/mate-pjt/mate-backend/pull/64)는 회사별 position, leaf permission, preset과 대표자 전체 권한을 도입했다.
-- [회사 소속과 팀원 변경 구현](https://github.com/mate-pjt/mate-backend/pull/68)은 actor/target 권한 비교, self-demotion과 마지막 관리자 보호를 실제 mutation 경로에 연결했다.
-- [회사 온보딩·권한 Web 참고 구현](https://github.com/mate-pjt/mate-web-reference/pull/2)은 직급 선택과 leaf permission 편집을 등급 이름과 분리해 표현했다.
-- 현재 `CompanyMembershipChangePolicy` 테스트는 더 높은 대상은 금지하고 동급 대상은 승인 필요로 분류하며, mutation service는 승인 필요 결과를 직접 저장하지 않는다.
+검증 기준은 직급과 leaf의 분리, actor·target 및 부여 집합 판정, 대상 동의와 변경 확정의 구분, 모든 소속 변경 transaction의 활성 관리자 불변식이다.
 
 ## 관련 문서
 

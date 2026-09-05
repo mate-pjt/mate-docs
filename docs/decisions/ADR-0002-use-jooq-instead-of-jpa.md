@@ -59,13 +59,9 @@ Schema 변경 순서는 다음 계약을 따른다.
 - Migration과 generated source의 순서를 지키지 않으면 build가 실패한다.
 - 개발자는 SQL 실행 계획, transaction과 PostgreSQL 동작을 이해해야 한다.
 
-## 현재 구현 근거
+## 계약 검증 기준
 
-- Backend build는 Spring jOOQ와 PostgreSQL driver를 사용하고 JPA starter를 포함하지 않는다.
-- `compileKotlin` 전에 Flyway migration을 적용한 PostgreSQL에서 jOOQ code generation을 수행한다.
-- Architecture test는 production code의 JPA/Hibernate 의존을 금지하고, generated jOOQ type이 상위 계층으로 유출되지 않는지 검사한다.
-- 현재 공고, 회사, 계정과 Source Payload persistence adapter는 port 뒤에서 `DSLContext`를 사용한다.
-- Persistence integration test는 실제 PostgreSQL의 query, constraint, lock과 upsert 동작을 검증한다.
+검증 기준은 migration에서 유도한 schema·generated type의 일치, JPA/Hibernate 의존 금지, generated type의 계층 경계와 실제 PostgreSQL의 query·constraint·lock·upsert 의미다.
 
 ## 관련 문서
 
