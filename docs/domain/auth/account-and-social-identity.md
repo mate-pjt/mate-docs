@@ -109,15 +109,17 @@ flowchart LR
 3. 현재 필수 약관 버전의 동의 기록
 4. 하나의 WEB login session 생성
 5. access token 발급
-6. 가입 ticket 소비
+6. 가입 시도 소비
 
-중간 일부만 저장하지 않도록 한 DB transaction에서 처리한다. 같은 가입 ticket을 다시 쓰거나 이미 연결된 subject로 다시 가입하는 요청은 새 Account를 하나 더 만들지 않는다.
+중간 일부만 저장하지 않도록 한 DB transaction에서 처리한다. 같은 가입 시도를 다시 완료하거나 이미 연결된 subject로 다시 가입하는 요청은 새 Account를 하나 더 만들지 않는다.
 
 ## 7. 로그인과 “계정 확인”은 무엇이 다른가
 
 ### 기존 identity 로그인
 
-Google callback 검증 뒤 `GOOGLE + sub`가 이미 저장돼 있으면 Mate는 연결된 Account를 잠가 활성 상태인지 확인하고 새 WEB login session을 만든다. 이때 같은 Account의 기존 WEB session은 교체된다.
+Google callback 검증 뒤 `GOOGLE + sub`가 이미 저장돼 있으면 Mate는 연결된 Account가 활성인지 확인하고 로그인 완료 대기 상태를 저장한다. Google 인증 성공만으로 새 WEB 세션을 만들지는 않는다.
+
+프론트의 완료 요청이 같은 로그인 시도·브라우저·출발 프론트에서 왔는지 확인한 뒤, Account 상태를 다시 검사하고 새 WEB 세션을 만든다. 기존 세션 교체와 시도 소비도 이 완료 transaction에서 함께 확정한다. callback 이후 사용자가 완료하지 않으면 그 이유만으로 기존 세션이 교체되지 않는다.
 
 ### 브라우저가 로그인 상태를 다시 확인
 

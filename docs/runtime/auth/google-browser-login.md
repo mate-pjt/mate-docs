@@ -1,299 +1,236 @@
 # Google 브라우저 로그인 Runtime
 
-> 이 문서는 브라우저가 Mate에서 Google 인증을 시작해 기존 Account 로그인 또는 신규 가입을 완료하고, 이후 access·refresh session을 유지하는 현재 실행 계약을 설명한다. identity와 이메일의 업무 의미는 [Account와 Google 소셜 identity](../../domain/auth/account-and-social-identity.md)를 먼저 본다.
+> Google 로그인 버튼을 누른 화면으로 돌아와 로그인 또는 가입을 마치는 과정이다. Google의 사용자 인증과 Mate의 세션 발급은 서로 다른 시점에 일어난다. 계정 식별의 의미는 [Account와 Google 소셜 identity](../../domain/auth/account-and-social-identity.md), 선택 이유는 [시도에 연결한 로그인 완료 결정](../../decisions/ADR-0015-oauth-attempt-bound-session-completion.md)을 본다.
 
-## 1. 왜 redirect 뒤에 한 단계가 더 필요한가
+## 1. 어떤 화면에서 시작했는지 기억해야 한다
 
-Google 로그인은 Backend 내부 함수 호출이 아니라 브라우저가 Mate와 Google 사이를 왕복하는 과정이다. 왕복 중에는 서로 다른 위험이 있다.
+로컬 프론트와 개발 프론트가 같은 Backend를 사용할 수 있다. Google이 돌아오는 곳은 Backend의 고정 callback 주소지만, 사용자가 마지막으로 도착해야 할 화면은 로그인을 시작한 프론트다.
 
-- callback이 Mate가 시작한 요청인지 확인해야 한다.
-- 로그인 시작 브라우저와 callback 브라우저가 같은지 확인해야 한다.
-- Google의 ID token이 이번 요청을 위해 발급됐는지 확인해야 한다.
-- authorization code를 가로챈 쪽이 token으로 교환하지 못하게 해야 한다.
-- callback URL에 Mate access·refresh credential을 넣지 않아야 한다.
-- callback 직후 세션 생성과 일반 화면의 refresh가 서로 cookie를 덮어쓰지 않아야 한다.
+그래서 Backend는 로그인마다 **출발 프론트 주소, 로그인 시도 번호, 브라우저 확인값**을 연결한다. Google 인증이 끝나면 출발 프론트로 돌아가고, 그 프론트가 같은 시도의 완료 API를 호출해야 Mate 세션을 만든다.
 
-그래서 한 개의 만능 token을 쓰지 않는다. `state`, 브라우저 binding, `nonce`, PKCE, callback handoff, access token과 refresh session이 각각 한 가지 책임을 맡는다.
+| 값 | 의미와 저장 위치 |
+| --- | --- |
+| `returnOrigin` | 출발 프론트의 scheme·host·port. 시작 때 허용 목록과 정확히 비교하고 DB에 저장한다. 쿠키에 넣는 주소가 아니다. |
+| `returnTo` | 로그인 후 그 프론트 안에서 이동할 내부 경로. 예: `/bids?view=recommended`. 프론트 주소와 별개다. |
+| `flowId` | Backend가 UUID로 만든 로그인 시도의 DB ID. 비밀값이 아니라 어느 시도를 완료할지 고르는 번호다. |
+| browser binding | Backend가 생성한 난수. 원문은 시도별 HttpOnly 쿠키에, 검증용 digest는 DB에 둔다. JWT나 refresh token이 아니다. |
+| `state` | Google에 보냈다가 Backend callback으로 돌아오는 값. DB의 로그인 시도를 찾고 callback 재사용을 막는다. |
+| `nonce` | Google ID token이 이번 요청에서 발급됐는지 확인하는 값이다. |
+| PKCE verifier·challenge | Backend가 보관한 verifier로만 Google authorization code를 교환하게 하는 한 쌍이다. |
+| access JWT·refresh credential | Mate 로그인이 확정된 뒤 API 호출과 세션 갱신에 쓰는 값이다. 로그인 시도 쿠키와 구별한다. |
 
-## 2. 먼저 이해할 용어
+쿠키 이름은 `mate_oauth_attempt_<flowId>`다. 이름에 시도 번호가 적혀 있다는 사실만 믿지 않고, 쿠키 값의 digest가 그 시도의 DB 기록과 같은지도 확인한다.
 
-| 용어 | 쉬운 뜻 | 막으려는 문제 |
-| --- | --- | --- |
-| OAuth authorization 거래 | Google로 떠나기 전 Backend가 만드는 5분짜리 로그인 시도 상태 | 오래됐거나 이미 처리한 callback 재사용 |
-| `state` | 시작 거래를 callback과 맞추는 브라우저를 거치는 일회용 값 | 공격자가 만든 callback을 정상 로그인에 섞는 일 |
-| 브라우저 binding | 시작할 때 HttpOnly cookie로 준 별도 일회용 값 | `state`만 얻은 다른 브라우저가 callback을 claim하는 일 |
-| `nonce` | 이번 요청의 ID token인지 확인하는 값 | 다른 로그인에서 나온 ID token 재사용 |
-| PKCE verifier·challenge | verifier 원문을 가진 Backend만 code를 교환할 수 있게 하는 한 쌍 | authorization code 탈취 |
-| one-time handoff ticket | callback에서 만든 session을 Web callback 화면이 표준 browser session으로 넘겨받는 짧은 credential | Mate credential을 redirect URL에 노출하거나 일반 refresh와 섞는 일 |
-| access token | API 요청의 `Authorization: Bearer`에 쓰는 30분 JWT | 매 요청에 refresh credential을 보내는 일 |
-| refresh session | DB가 추적하는 7일짜리 WEB 로그인 상태 | access token 만료 뒤 재발급, 로그아웃과 새 로그인 교체 추적 |
+## 2. 브라우저 이동과 API 요청을 구분한다
 
-현재 기본 설정의 수명은 OAuth 거래 5분, 신규 가입 거래 15분, callback handoff 5분, access token 30분, refresh session 7일이다. 모두 committed `main` 설정값이며 실제 배포 override 여부는 확인하지 않았다.
+로그인에는 callback이 두 개 있다.
 
-## 3. 전체 sequence
+- **Backend callback**: Google이 code와 state를 돌려주는 API다. 여기서 Backend가 Google과 통신하고 인증 결과를 검증한다.
+- **Frontend callback**: 기존 회원에게 보이는 `/auth/callback` 화면이다. 이 화면의 JavaScript가 Mate 로그인 완료 API를 호출한다.
+
+Google Console에 등록하는 redirect URI는 Backend callback이다. 출발 프론트마다 Google callback을 새로 등록하는 방식이 아니다. 신규 사용자는 Frontend callback 대신 `/auth/signup`으로 이동한다.
 
 ```mermaid
 sequenceDiagram
     autonumber
     actor U as 사용자
-    participant W as 브라우저와 Mate Web
+    participant W as 브라우저와 프론트
     participant B as Mate Backend
-    participant D as Mate DB
+    participant D as DB
     participant G as Google
-
-    U->>W: Google로 계속하기
-    W->>B: GET /oauth/google/authorizations?returnTo=내부경로
-    B->>D: PENDING 거래 저장<br/>state·binding·nonce digest, 암호화 PKCE verifier
-    B-->>W: attempt HttpOnly cookie + 302 Google
-    W->>G: authorization 요청<br/>state, nonce, PKCE challenge
-    G-->>W: 302 Mate callback<br/>code, state 또는 error
-    W->>B: GET /oauth/google/callback<br/>code, state + attempt cookie
-    B->>D: state·binding·만료 확인 후 한 번 claim<br/>PKCE 암호문 제거
-    B->>G: code + PKCE verifier로 token 교환
+    U->>W: Google 로그인 선택
+    W->>B: 페이지 이동 GET authorizations (returnOrigin, returnTo)
+    B->>D: 허용 주소와 시도별 검증 정보 저장
+    B-->>W: 시도 쿠키 설정, 302 Google 주소
+    W->>G: Google 인증 화면으로 이동
+    G-->>W: 302 Backend callback (code, state)
+    W->>B: callback GET와 시도 쿠키
+    B->>D: state와 쿠키 검증, 시도 한 번 claim
+    B->>G: code와 PKCE verifier로 token 교환
     G-->>B: ID token
-    B->>B: JWKS 서명, issuer, audience,<br/>만료, azp, nonce 검증
-    B->>D: GOOGLE + sub로 identity 조회
-
-    alt 기존 identity와 활성 Account
-        B->>D: 기존 WEB session 교체, 새 session 저장<br/>identity 최근 인증값 갱신
-        B-->>W: completion HttpOnly cookie + 302 /auth/callback
-        W->>B: POST /oauth/google/session-completions<br/>exact Origin + completion cookie
-        B->>D: 생성 후 5분·session digest·Account 확인
-        B-->>W: refresh HttpOnly cookie<br/>access token + Account·회사 문맥
-        W->>W: access token을 메모리에 보관하고 returnTo로 이동
-    else 처음 보는 sub
-        B->>D: 15분짜리 가입 거래 저장<br/>ticket digest + 확인 이메일·profile snapshot
-        B-->>W: signup HttpOnly cookie + 302 /auth/signup
-        W->>B: GET /social-signups/current
-        B-->>W: 확인 이메일·제안 profile·현재 필수 약관
-        U->>W: profile 입력과 필수 약관 동의
-        W->>B: POST /social-signups + signup cookie
-        B->>D: Account·identity·동의·WEB session 생성<br/>가입 ticket 소비
-        B-->>W: refresh HttpOnly cookie<br/>access token + 신규 Account 문맥
-        W->>W: access token을 메모리에 보관
+    B->>B: 서명, issuer, audience, 만료, nonce 검증
+    alt 기존 회원
+        B->>D: 인증된 회원과 완료 기한 저장 (세션 발급 전)
+        B-->>W: 같은 시도 쿠키 유지, 출발 프론트 callback으로 302
+        W->>B: 완료 POST (flowId, Origin, 시도 쿠키)
+        B->>D: 시도 검증, 일회 소비와 세션 발급을 함께 확정
+    else 신규 사용자
+        B->>D: 같은 flowId의 가입 후보 저장
+        B-->>W: 같은 시도 쿠키 유지, 출발 프론트 signup으로 302
+        W->>B: 가입 조회 GET (flowId, Origin, 시도 쿠키)
+        B-->>W: 확인 이메일, 프로필 제안, 필수 약관
+        U->>W: 프로필 입력과 약관 동의
+        W->>B: 가입 POST (flowId, Origin, 시도 쿠키, 입력 정보)
+        B->>D: 회원, identity, 동의, 세션, 시도 소비를 함께 확정
     end
-
-    W->>B: 보호 API + Bearer access token
-    B->>D: JWT의 session과 Account 현재 상태 확인
-    B-->>W: 업무 응답
+    B-->>W: access 응답, refresh 쿠키, 사용한 시도 쿠키 삭제
+    W->>W: access를 메모리에 보관하고 내부 경로로 이동
 ```
 
-그림의 `/oauth/...`는 읽기 편하게 줄인 경로다. 실제 인증 endpoint는 모두 `/api/v1/auth` 아래에 있다.
+Google이 Backend 서버를 직접 호출하는 화살표가 아니다. Google의 redirect 응답을 받은 **브라우저가 Backend callback으로 이동**한다. 그다음 code 교환과 ID token 검증에 필요한 통신은 **Backend와 Google 사이**에서 이루어진다.
 
-## 4. 정상 흐름을 단계별로 읽기
+## 3. 시작부터 완료까지 실제 요청으로 읽기
 
-### 4.1 시작: 내부 복귀 경로와 네 가지 방어값
+### 3.1 프론트가 로그인 시작 주소로 이동한다
 
-Web은 브라우저 전체 페이지 이동으로 `GET /api/v1/auth/oauth/google/authorizations`를 호출한다. Backend는 `returnTo`가 `/`로 시작하는 내부 상대 경로인지 확인하고, 외부 URL·`//`·역슬래시·제어문자 등이 있으면 기본 `/bids`로 바꾼다.
+다음은 호출 순서를 보여 주는 예시다. Backend 주소는 각 실행 환경의 설정을 사용한다.
 
-Backend는 `state`, 브라우저 binding, `nonce`, PKCE verifier·challenge를 만든다.
+```javascript
+const backendOrigin = "https://api.example.test"; // 예시 Backend 주소
+const loginUrl = new URL(
+  "/api/v1/auth/oauth/google/authorizations",
+  backendOrigin,
+);
+loginUrl.searchParams.set("returnOrigin", window.location.origin);
+loginUrl.searchParams.set("returnTo", "/bids?view=recommended");
+window.location.assign(loginUrl.href);
+```
 
-- DB에는 `state`, binding, `nonce`의 원문이 아니라 digest를 저장한다.
-- PKCE verifier는 callback code 교환에 필요하므로 runtime key로 암호화해 잠시 저장한다.
-- 브라우저에는 binding 원문을 `mate_oauth_attempt` HttpOnly cookie로 보낸다.
-- Google에는 `state`, `nonce`, S256 PKCE challenge와 `openid profile email` scope를 보낸다.
+이 호출은 JSON을 받는 `fetch`가 아니라 **현재 페이지를 이동하는 navigation**이다. Backend의 302 응답을 따라 브라우저가 Google 로그인 화면을 열어야 하기 때문이다. `fetch`로 redirect를 따라가더라도 현재 문서가 Google 화면으로 바뀌지는 않는다.
 
-시작 endpoint는 attempt cookie를 설정하고 Google 공식 authorization endpoint로 302 redirect한다.
+`returnOrigin`은 정확히 하나의 비어 있지 않은 값이어야 한다. navigation GET에 브라우저의 `Origin` 헤더가 항상 포함된다고 전제하지 않으므로 시작 프론트를 명시적으로 전달한다. Backend는 입력을 그대로 신뢰하지 않고 `allowedFrontendOrigins`와 정확히 비교한다. 입력 생략 시 기본 프론트로 보내는 호환 동작은 없다.
 
-### 4.2 callback claim: Google 호출보다 먼저 한 번만 소비
+`returnTo`는 별도로 내부 상대 경로인지 검사한다. 외부 URL, `//`, 역슬래시나 제어문자 등 안전하지 않은 입력은 기본 내부 경로로 정규화한다. 내부 경로의 기본값과 복귀 프론트의 기본값은 다른 개념이다.
 
-Google은 성공하면 authorization `code`와 `state`, 사용자가 거부하면 `error`를 Mate callback으로 보낸다.
+Backend는 시도 ID와 state·binding·nonce·PKCE를 생성하고, digest·암호화 verifier·복귀 주소를 같은 거래에 저장한다. binding 원문을 시도 쿠키로 설정하고 Google authorization 주소로 302 응답한다.
 
-Backend는 외부 Google token endpoint를 호출하기 전에 먼저 DB 거래를 잠가 다음을 확인한다.
+### 3.2 Backend callback이 Google 인증 결과를 확인한다
 
-1. `state` digest로 찾은 거래가 Google용 `PENDING` 상태인가?
-2. 5분 만료 전인가?
-3. attempt cookie의 binding digest가 저장값과 일치하는가?
-4. 암호화된 PKCE verifier가 아직 있는가?
+Backend는 외부 Google 호출 전에 `state`로 거래를 찾고, 그 거래 ID에 해당하는 쿠키를 선택한다. PENDING 상태, 만료 전, binding digest 일치와 PKCE verifier 존재를 확인한 뒤 CLAIMED로 바꾼다. PKCE 암호문은 claim과 함께 DB에서 제거한다. 같은 callback은 다시 claim할 수 없다.
 
-모두 맞으면 거래를 `CLAIMED`로 바꾸고 DB의 PKCE 암호문을 즉시 제거한다. 같은 `state`로 두 번째 callback이 와도 이미 `PENDING`이 아니므로 재사용할 수 없다.
+저장한 `returnOrigin`도 현재 허용 목록으로 다시 검사한다. 사용자가 Google 화면에 있는 사이 설정이 바뀌었더라도 지금 허용하지 않는 주소로 보내지 않기 위해서다.
 
-provider 거부도 callback 거래를 먼저 claim한 다음 실패로 끝낸다. 이 순서 덕분에 거부 callback 자체도 다시 사용할 수 없다.
+그다음 Backend가 code와 복호화한 PKCE verifier로 Google token endpoint를 호출한다. ID token의 Google 서명, issuer, audience·필요한 azp, 만료, nonce와 sub를 검증한다. 기존 회원은 이메일이 아니라 `GOOGLE + sub`로 찾는다. 신규 가입에는 Google이 확인한 이메일이 필요하다.
 
-### 4.3 Google 결과 검증
+### 3.3 기존 회원은 인증 결과만 저장하고 프론트로 보낸다
 
-Backend는 복호화한 PKCE verifier와 code를 Google 공식 token endpoint에 보낸다. 응답에서는 ID token만 읽는다.
+활성 회원이면 OAuth 거래에 인증된 Account ID와 로그인 완료 기한을 저장한다. **이때 access·refresh를 발급하거나 기존 WEB 세션을 교체하지 않는다.**
 
-ID token은 다음 조건을 모두 통과해야 한다.
+Backend는 기존 시도 쿠키의 같은 binding을 완료 기한까지 유지하도록 다시 설정하고, 저장한 프론트의 다음 주소로 보낸다.
 
-- Google 공식 JWKS의 RS256 서명
-- 허용된 Google issuer
-- Mate Google client ID를 포함한 audience와 필요한 `azp`
-- 만료 claim과 현재 시간 검증
-- 시작 거래에서 만든 `nonce`의 digest 일치
-- 비어 있지 않고 허용 길이인 `sub`
+```text
+<returnOrigin>/auth/callback?returnTo=<인코딩된 내부 경로>&flowId=<시도 UUID>
+```
 
-Google 이메일은 claim이 있고 `email_verified=true`일 때만 확인 이메일로 인정한다. 검증이 끝난 뒤에도 기존 Account를 찾는 key는 이메일이 아니라 `GOOGLE + sub`다.
+별도의 완료 쿠키는 없다. URL의 flowId는 조회할 시도를 선택할 뿐이며 access·refresh credential은 URL에 넣지 않는다.
 
-### 4.4 기존 Account: one-time handoff ticket을 표준 session으로 교환
+### 3.4 프론트 callback 화면이 로그인 완료를 요청한다
 
-기존 identity라면 Backend는 Account가 활성인지 확인하고 새 WEB session을 만든다. 한 Account에는 미폐기 WEB session을 하나만 두므로 이전 session이 있으면 `REPLACED_BY_NEW_LOGIN`으로 폐기한다.
+프론트는 URL의 flowId가 정확히 하나인지 확인한 뒤 다음 요청을 시작한다. 아래 코드는 요청 형태의 예시이며 실제 클라이언트는 실패 응답 처리와 중복 호출 방지까지 담당한다.
 
-callback은 Mate access token이나 refresh credential을 URL에 넣지 않는다. 대신 다음을 수행한다.
+```javascript
+const values = new URLSearchParams(window.location.search).getAll("flowId");
+if (values.length !== 1 || !values[0]) throw new Error("로그인을 다시 시작하세요.");
+const query = new URLSearchParams({ flowId: values[0] });
+const response = await fetch(
+  `${backendOrigin}/api/v1/auth/oauth/google/session-completions?${query}`,
+  { method: "POST", credentials: "include", cache: "no-store" },
+);
+```
 
-1. 새 session의 refresh credential을 one-time handoff ticket 역할의 `mate_oauth_session_completion` HttpOnly cookie에 넣는다.
-2. cookie path를 callback 완료 endpoint 하나로 제한한다.
-3. attempt cookie를 지운다.
-4. Web의 고정 `/auth/callback?returnTo=...` 경로로 302 redirect한다.
+Backend에는 소문자 표준 UUID 하나가 필요하다. Origin은 브라우저가 보내며 프론트 코드가 임의 헤더로 설정하지 않는다. 브라우저는 전송 조건에 맞는 시도 쿠키를 자동으로 보낸다.
 
-Web callback 화면은 일반 refresh bootstrap을 건너뛰고 `POST /api/v1/auth/oauth/google/session-completions`를 호출한다. Backend는 exact frontend Origin, refresh digest, Account 상태, session 절대 만료와 “session 생성 후 5분 이내”를 확인한다.
+Backend는 다음을 함께 검사한다.
 
-성공하면 completion cookie를 지우고 같은 원문 credential을 표준 `mate_refresh_token` cookie로 보낸다. 응답 body에는 access token, Account와 활성 회사 문맥을 담는다. 이 완료 호출은 refresh digest를 회전하거나 별도 session을 만들지 않는다.
+1. 요청 Origin이 현재 허용 목록에 있고, 해당 시도에 저장한 returnOrigin과 같은가?
+2. 해당 flowId가 Google 인증을 마친 기존 회원의 시도인가?
+3. 선택한 쿠키의 binding digest가 그 기록과 같은가?
+4. 완료 기한 전이며 아직 소비하지 않았는가?
+5. 세션 발급 직전에도 회원이 활성이고 완료 기한이 지나지 않았는가?
 
-#### “one-time handoff ticket”과 제한된 재요청
+모두 맞으면 시도 소비, 기존 WEB 세션 교체, 새 세션 저장과 access 발급을 한 transaction에서 처리한다. 중간 실패는 함께 롤백한다. 성공 응답은 access·계정·회사 문맥을 body로 전달하고 refresh 쿠키를 설정하며, **사용한 시도 쿠키만** 지운다.
 
-문서에서는 역할을 쉽게 설명하려고 one-time handoff ticket이라고 부르지만, 현재 구현이 별도 ticket 행과 별도 token을 만드는 것은 아니다. 새 session의 초기 refresh credential을 전용 path cookie에 잠시 담아 handoff에 사용한다.
+### 3.5 신규 사용자도 같은 시도 쿠키로 가입한다
 
-브라우저 계약상 callback 화면이 한 번 완료를 시작하고 completion cookie를 지우므로 일회용 handoff다. 다만 네트워크 응답을 잃어 cookie 삭제를 받지 못한 경우까지 새 Google 로그인을 강제하지 않기 위해 Backend는 같은 초기 credential을 session 생성 후 5분 안에는 반복 검증할 수 있다.
+새 sub이면 Backend는 동일 flowId를 ID로 하는 가입 거래에 binding digest, returnOrigin, 확인 이메일, 프로필 제안과 내부 복귀 경로를 저장한다. 가입 테이블의 `token_digest`는 별도 가입 token이 아니라 같은 browser binding의 digest다.
 
-반복 호출은 같은 session과 같은 refresh credential을 돌려주며 session을 회전하지 않는다. 5분이 지났거나 credential이 다르거나 session이 폐기되면 실패한다. 따라서 “무기한 재사용 가능한 ticket”도 아니고 “첫 HTTP 응답을 잃으면 반드시 실패하는 엄격한 단발 token”도 아니다.
+시도 쿠키는 가입 기한까지 유지하고 `<returnOrigin>/auth/signup?returnTo=...&flowId=...`로 이동한다. 가입 화면은 다음 두 요청에 모두 flowId와 쿠키를 사용한다.
 
-기존 WEB session 교체와 새 session 생성은 Google callback transaction에서 이미 끝난다. 이후 handoff가 실패하거나 5분을 넘겨도 그 transaction을 되돌리지는 않는다. 브라우저에 표준 refresh cookie가 생기지 않았다면 Google 로그인을 다시 시작해야 하고, 새 로그인은 앞서 만들어졌지만 넘겨받지 못한 session을 다시 교체한다.
-
-### 4.5 신규 Account: 가입 ticket으로 이어가기
-
-처음 보는 `sub`에는 Google 확인 이메일이 있어야 한다. Backend는 15분짜리 가입 거래에 provider, `sub`, ticket digest, 확인 이메일, 안전하게 정규화한 이름·HTTPS profile image URL, 내부 `returnTo`를 저장한다.
-
-ticket 원문은 `mate_social_signup` HttpOnly cookie에만 두고 가입 API path로 제한한다. Web은 현재 가입 거래와 필수 약관을 조회한 뒤 profile과 동의 내용을 제출한다.
-
-가입 완료는 Account, social identity, 약관 동의, WEB session과 ticket 소비를 한 transaction으로 저장한다. 성공 응답은 callback completion을 거치지 않고 바로 표준 refresh cookie와 access token을 돌려준다.
-
-### 4.6 이후 요청: access와 refresh의 역할 분리
-
-access token은 30분짜리 Bearer JWT다. Web 참고 구현은 이를 React session 상태, 즉 메모리에만 둔다. 새로고침으로 메모리 값이 사라지면 표준 refresh endpoint로 다시 만든다.
-
-refresh credential은 HttpOnly cookie이므로 Web JavaScript가 원문을 읽지 않고 브라우저가 인증 API에 보낸다. Backend DB에는 원문 대신 digest와 절대 만료를 저장한다.
-
-`POST /api/v1/auth/token/refresh`는 다음을 수행한다.
-
-- exact Origin 확인
-- session, Account와 현재 refresh digest 확인
-- 같은 session ID에서 refresh digest 회전
-- 절대 만료는 연장하지 않고 새 access token 발급
-- Account·회사 문맥 반환
-
-로그아웃은 맞는 refresh credential이면 session을 폐기하고 cookie를 지운다. cookie가 없거나 형식이 틀리거나 session을 찾지 못해도 멱등 200으로 끝나지만, Origin이 틀리면 cookie를 변경하지 않고 거부한다.
-
-## 5. 여러 탭, 재사용과 교체
-
-### 여러 탭에서 동시에 로그인을 시작한다
-
-`mate_oauth_attempt`는 같은 이름의 host-only cookie다. 같은 브라우저에서 새 authorization을 시작하면 이전 binding cookie를 덮어쓴다. 이때 이전 탭의 callback은 자기 `state` 거래를 찾더라도 현재 cookie binding이 맞지 않아 실패한다.
-
-callback 응답은 성공·실패와 관계없이 공유 attempt cookie를 지운다. 따라서 마지막으로 시작한 탭의 callback이 먼저 도착하면 그 흐름은 성공할 수 있고 이전 흐름은 실패한다. 반대로 이전 탭의 불일치 callback이 먼저 도착해 cookie를 지우면 마지막 탭도 binding cookie가 없어 실패할 수 있다. 여러 탭에서 authorization을 동시에 시작해도 하나가 반드시 성공한다고 보장하지 않는다.
-
-각 authorization 거래 자체도 DB에서 한 번만 claim된다. 같은 callback URL을 다시 열거나 새로고침해도 이미 처리한 거래를 재사용하지 못한다.
-
-### callback 화면과 일반 화면이 동시에 session cookie를 바꾼다
-
-Web 참고 구현은 callback과 가입 route에서 일반 refresh bootstrap을 생략한다. 또한 completion, refresh, logout, 가입 완료처럼 browser session cookie를 바꾸는 네 요청을 하나의 동일 origin Web Lock으로 직렬화한다.
-
-Web Locks를 지원하면 같은 origin의 여러 탭이 같은 lock을 쓴다. 지원하지 않으면 현재 탭 안의 promise queue만 제공하며 탭 사이 직렬화는 보장하지 않는다.
-
-이 구분이 중요한 이유는 refresh credential이 회전하기 때문이다. 같은 오래된 refresh credential이 회전 뒤 다시 제출되면 Backend는 mismatch로 session을 폐기한다. 브라우저 간 직렬화가 가능한 환경에서는 뒤 요청이 갱신된 cookie를 사용하도록 순서를 만든다.
-
-같은 completion 화면을 여러 탭에서 연 경우에도 cookie는 공유된다. lock을 먼저 얻은 탭이 성공 응답으로 completion cookie를 지우고 표준 refresh cookie를 만들면, 뒤 탭은 completion credential이 없어 실패할 수 있다. 이 실패가 첫 탭이 만든 표준 session을 취소하지는 않는다. 같은 가입 화면을 여러 탭에서 제출하는 경우에도 먼저 소비된 signup ticket을 뒤 요청이 다시 소비할 수 없다.
-
-### 새 로그인이 이전 로그인을 교체한다
-
-같은 Account에 새 WEB session을 만들면 이전 미폐기 WEB session을 폐기하고 새 session ID를 기록한다. 이전 refresh 요청은 `SESSION_REPLACED`가 되고, 이전 access token도 매 보호 요청에서 session 상태를 다시 확인하므로 사용할 수 없다.
-
-### 재사용별 결과
-
-| 다시 사용한 값 | 현재 결과 |
+| 요청 | 목적 |
 | --- | --- |
-| 이미 claim된 OAuth `state` | `PENDING`이 아니므로 callback 거부 |
-| 다른 브라우저 binding과 OAuth `state` | digest 불일치로 callback 거부 |
-| 사용자가 거부한 callback | 거래를 실패로 끝내 재사용 불가 |
-| 같은 completion credential, 생성 후 5분 이내 | 같은 session으로 멱등 완료, refresh 회전 없음 |
-| completion credential, 생성 후 5분 이후 | session invalid |
-| 소비되거나 교체된 signup ticket | 가입 거래 invalid |
-| 회전 전 refresh credential | digest mismatch로 현재 session 폐기 |
-| 새 로그인으로 교체된 session credential | session replaced |
-| logout을 다시 호출 | cookie 상태와 무관하게 멱등 성공 |
+| `GET /api/v1/auth/social-signups/current?flowId=...` | 가입 후보의 확인 이메일·프로필 제안·현재 필수 약관 조회 |
+| `POST /api/v1/auth/social-signups?flowId=...` | 사용자가 입력한 프로필과 약관 동의로 가입 확정 |
 
-## 6. 만료와 실패 흐름
+두 요청 모두 `credentials: "include"`를 사용한다. Backend는 조회부터 시도·binding·저장 Origin·현재 허용 목록·기한을 확인한다. 가입 거래 자체에 필요한 검증 정보가 있으므로 OAuth 거래의 정리 여부에 의존해 가입 정보를 조회하지 않는다.
 
-| 단계 | 실패 조건 예시 | 사용자·상태 결과 |
-| --- | --- | --- |
-| authorization claim | state·binding 누락/불일치, 이미 claim, 5분 만료 | Google 교환 없이 callback 실패 redirect |
-| Google 승인 | 사용자가 거부 | 거래를 실패로 끝내고 승인 거부 오류 redirect |
-| code 교환 | code 누락·재사용·Google 4xx | 요청 오류로 callback 실패 |
-| provider 통신 | timeout, 429, Google 5xx | provider unavailable로 callback 실패 |
-| ID token | 서명·issuer·audience·만료·`azp`·nonce·`sub` 오류 | ID token invalid로 callback 실패 |
-| identity 판정 | 새 `sub`인데 확인 이메일 없음 | 신규 가입 불가 오류 redirect |
-| 기존 Account | 비활성 또는 삭제 | 로그인 세션 완료 거부 |
-| signup | 15분 만료, ticket 재사용, 약관 버전 변경, identity 경합 | cookie를 지우는 terminal 오류 또는 약관 불일치 |
-| callback handoff | Origin 불일치 | 403; Origin 검증이 먼저 실패하므로 completion cookie를 변경하지 않음 |
-| callback handoff | credential 불일치, session 폐기, 생성 후 5분 만료 | 401/403과 함께 completion cookie 삭제; 표준 session 응답 없음 |
-| refresh | 7일 절대 만료 | session을 만료 사유로 폐기하고 cookie 삭제 대상 오류 |
-| refresh | digest mismatch | 탈취·오래된 credential 가능성으로 session 폐기 |
-| access API | JWT 오류, session 교체·폐기·만료, Account 비활성 | 보호 API 인증 실패 |
+가입 완료는 회원·Google identity·약관 동의·세션·시도 소비를 한 transaction으로 확정한다. 성공하면 access 응답과 refresh 쿠키를 발급하고 해당 시도 쿠키를 지운다. 신규 가입 뒤 기존 회원용 session-completions API를 다시 호출하지 않는다.
 
-callback 실패 redirect에는 provider 내부 응답이나 비밀값을 싣지 않는다. 기존 로그인 callback 경로에는 안정된 공개 오류 code 하나만 전달한다. 성공 redirect도 access·refresh credential을 URL에 넣지 않고 내부 `returnTo`만 전달한다.
+## 4. 쿠키와 복귀 주소는 서로 다른 문제다
+
+### 시도 쿠키의 범위와 만료
+
+시도 쿠키는 host-only, HttpOnly, SameSite=Lax이며 Secure 여부는 인증 HTTP 설정을 따른다. Path는 `/api/v1/auth`다. 이 경로 아래의 OAuth callback, 로그인 완료와 가입 API에 같은 쿠키를 보낼 수 있도록 정한 범위다. Path는 쿠키에 저장된 전송 조건이며 두 URL을 나열하는 목록이 아니다.
+
+시작 시 쿠키 Max-Age는 OAuth 만료까지, 인증 후에는 로그인 또는 가입 완료의 절대 기한까지 남은 시간이다. 중간에 화면을 닫더라도 브라우저가 이 기한에 따라 쿠키를 만료시킨다. 서버의 DB 정리 작업은 브라우저 쿠키를 직접 삭제하는 작업이 아니다.
+
+현재 기본 수명은 OAuth 인증 5분, 기존 회원 완료 대기 5분, 신규 가입 대기 15분, access 30분, refresh 세션 7일이다. 정확한 값은 소유 설정과 환경별 override를 확인한다.
+
+새 로그인을 시작할 때 요청의 시도 쿠키가 8개 이상이면 거절한다. callback·완료 요청은 8개까지 읽으며 9개 이상은 거절한다. DB 전체 로그인 횟수 제한이 아니라 브라우저 요청에 실린 임시 쿠키의 개수·형식 제한이다.
+
+### 서로 다른 origin과 쿠키 전송
+
+CORS와 쿠키 전송 조건은 함께 맞춰야 한다. CORS가 허용되어도 SameSite나 Secure 조건 때문에 쿠키가 빠질 수 있고, `credentials: "include"`가 그 조건을 해제하지는 않는다.
+
+예를 들어 같은 scheme의 `https://local.example.test:3000`과 `https://api.example.test`는 서로 다른 origin이지만 같은 site로 구성할 수 있다. 반면 `http://localhost:3000`과 원격 HTTPS API의 fetch에 SameSite=Lax 쿠키가 전송된다고 전제하면 안 된다. 로컬 테스트도 프론트 주소·HTTPS·Backend 주소·허용 목록·Google callback 등록을 함께 맞춘다.
+
+### 로그인 시도는 분리하지만 장기 로그인은 공유한다
+
+서로 다른 시도는 서로 다른 쿠키 이름과 flowId를 사용하므로 한 시도의 성공이 다른 시도 쿠키를 지우지 않는다. 그러나 다음 두 정책은 별개다.
+
+- 같은 브라우저가 같은 Backend의 refresh 쿠키를 공유하면 나중의 로그인 응답이 그 쿠키를 바꿀 수 있다. 프론트별로 A·B 계정 로그인을 장기간 분리하는 보장은 없다.
+- 같은 Account의 새 WEB 세션은 이전 WEB 세션을 교체한다. 서로 다른 브라우저라도 같은 Account면 이 정책이 적용된다.
+
+또한 같은 Google sub의 신규 가입을 다시 인증하면 기존 PENDING 가입 거래가 교체된다. 시도 쿠키를 분리했다고 같은 사람의 가입 후보가 모두 유효하게 유지되는 것은 아니다.
+
+Web 참고 구현의 세션 변경 직렬화는 동일 origin Web Lock을 사용한다. 서로 다른 프론트 origin 사이까지 이 lock으로 직렬화되지는 않는다. callback·가입 화면은 일반 refresh bootstrap을 건너뛰며, 같은 완료 요청을 중복 시작하지 않도록 처리한다.
+
+## 5. 실패와 재시도
+
+| 상황 | 결과와 복구 |
+| --- | --- |
+| returnOrigin 생략·중복·미허용 | 시작 요청 거절. 기본 프론트로 대체하지 않는다. |
+| callback의 state·binding·거래를 확인하지 못함 | 공통 오류 응답. 검증하지 못한 프론트로 redirect하거나 임의 쿠키를 지우지 않는다. |
+| 저장 주소가 현재 허용 목록에서 빠짐 | callback 처리를 실패로 끝내고 redirect하지 않는다. |
+| 시도·복귀 주소를 확인한 뒤 Google 거부·인증 오류 | 그 프론트의 callback에 공개 오류 code로 redirect하고 해당 시도 쿠키를 지운다. |
+| 완료·가입의 flowId·Origin·binding·기한·상태 불일치 | 요청 거절. 실패 응답으로 다른 정상 시도의 쿠키를 지우지 않는다. |
+| 약관 버전 변경·입력 오류 | 현재 약관·입력을 다시 확인한다. 같은 시도가 유효한 동안만 이어갈 수 있다. |
+| 같은 시도를 동시에 완료하거나 이미 소비한 시도 재사용 | 성공은 한 번만 허용한다. 추가 세션이나 중복 회원을 만들지 않는다. |
+| DB 확정 전 세션·token 발급 처리 실패 | 동일 transaction의 변경을 롤백한다. |
+| DB 확정 뒤 성공 응답 유실 | 초기 refresh 원문을 DB에 보관하지 않아 같은 응답을 재전달하지 않는다. Google 로그인을 다시 시작한다. |
+
+Google 인증 성공과 Mate 로그인 완료는 다르다. OAuth 거래의 COMPLETED는 Google 인증 처리가 끝났다는 뜻이며, 기존 회원 세션 발급 여부는 별도 완료 소비 시각으로 판단한다.
+
+## 6. 로그인 이후 access·refresh·로그아웃
+
+Web 참고 구현은 access JWT를 메모리에 두고 보호 API의 Bearer 인증에 사용한다. 새로고침으로 메모리 값이 사라지면 `POST /api/v1/auth/token/refresh`로 로그인 상태를 확인한다.
+
+refresh 요청은 현재 허용된 Origin과 refresh 쿠키로 세션·계정 상태를 확인한다. 같은 session ID에서 refresh digest를 회전시키고 access를 새로 발급하되 절대 만료를 연장하지 않는다. 이 요청은 로그인 시작 당시 returnOrigin과 다시 결합하는 완료 API가 아니다.
+
+회전 전 refresh credential을 다시 제출하면 digest mismatch로 세션을 폐기할 수 있으므로 세션 변경 요청의 경쟁을 줄여야 한다. 보호 API도 JWT 서명·만료뿐 아니라 DB의 세션·회원 상태를 확인한다. 새 로그인으로 교체된 이전 세션의 access도 사용할 수 없다.
+
+로그아웃은 유효한 refresh면 세션을 폐기하고 쿠키를 지운다. 쿠키가 없거나 세션을 찾지 못한 경우에도 멱등하게 처리하지만, 미허용 Origin은 쿠키를 변경하지 않고 거절한다.
 
 ## 7. 저장 위치별 비밀값과 상태
 
-### 브라우저에 두는 값
+| 위치 | 저장하는 정보 |
+| --- | --- |
+| 시도별 HttpOnly 쿠키 | browser binding 원문. Origin이나 JWT를 넣지 않는다. |
+| OAuth 거래 | 시도 ID, returnOrigin·returnTo, state·binding·nonce digest, 암호화 PKCE verifier, 처리 상태·기한. 기존 회원이면 인증된 Account와 완료 기한·소비 시각도 저장한다. |
+| 가입 거래 | 같은 시도 ID, binding digest, returnOrigin·returnTo, Google subject·확인 이메일·프로필 제안·기한·상태 |
+| WEB 세션 | 회원·세션 ID, refresh digest, 절대 만료·회전·폐기·교체 이력 |
+| 표준 refresh 쿠키 | refresh credential 원문 |
+| Web 메모리 | access JWT와 인증 응답 |
 
-| 위치 | 원문 값 | 범위와 이유 |
-| --- | --- | --- |
-| Google/Mate callback URL | authorization `code`, `state` 또는 provider `error` | 외부 redirect protocol에 필요한 일시 값이다. Backend 처리 뒤 고정 Web 경로로 다시 redirect한다. |
-| `mate_oauth_attempt` cookie | 브라우저 binding | HttpOnly, SameSite=Lax, Google OAuth API path 전용, 거래 만료까지만 유지 |
-| `mate_social_signup` cookie | 가입 ticket | HttpOnly, SameSite=Lax, 가입 API path 전용, 가입 거래 만료까지만 유지 |
-| `mate_oauth_session_completion` cookie | 새 session의 초기 refresh credential | HttpOnly, SameSite=Lax, completion endpoint 전용, 최대 5분 |
-| `mate_refresh_token` cookie | 표준 refresh credential | HttpOnly, SameSite=Lax, `/api/v1/auth` path, session 절대 만료까지 |
-| Web 메모리 | Mate access JWT와 인증 응답 | API 호출에 쓰며 localStorage·sessionStorage에 영구 저장하지 않는다. |
+state·binding·nonce 원문, Google code·ID/access/refresh token, Mate access·refresh 원문은 DB에 보관하지 않는다. PKCE verifier는 code 교환 전까지만 암호화해서 보관한다. 프론트 redirect URL에는 Mate access·refresh credential을 넣지 않는다.
 
-cookie는 host-only이며 현재 기본 설정은 `Secure=true`다. 실제 배포 응답에서 설정이 그대로 적용됐는지는 저장소만으로 확인하지 않았다.
+## 8. 계약의 근거와 환경 확인
 
-Google callback의 `code`와 `state`가 브라우저 기록에 어떻게 남는지는 브라우저 동작과 배포 정책에 따라 달라 저장소만으로 확인할 수 없다. Backend가 보장하는 경계는 callback 처리 뒤 Mate credential이 없는 고정 Web URL로 즉시 다시 redirect한다는 것이다.
+| 확인할 질문 | 소유 코드·테스트 |
+| --- | --- |
+| 출발 주소를 언제 저장하고 재검증하는가? | [GoogleOAuthService](../../../../mate-backend/mate-api/src/main/java/kr/co/mate/mate_api/application/service/auth/oauth/GoogleOAuthService.kt), [OAuthFrontendOriginPolicy](../../../../mate-backend/mate-api/src/main/java/kr/co/mate/mate_api/application/service/auth/oauth/OAuthFrontendOriginPolicy.kt) |
+| callback은 어디로 보내고 어떤 쿠키를 유지하는가? | [GoogleOAuthController](../../../../mate-backend/mate-api/src/main/java/kr/co/mate/mate_api/adapter/input/web/auth/oauth/GoogleOAuthController.kt), [OAuthAttemptCookieWriter](../../../../mate-backend/mate-api/src/main/java/kr/co/mate/mate_api/adapter/input/web/auth/oauth/OAuthAttemptCookieWriter.kt) |
+| 언제 세션을 발급하며 중복·실패를 어떻게 처리하는가? | [로그인 완료 transaction](../../../../mate-backend/mate-api/src/main/java/kr/co/mate/mate_api/application/service/auth/InitialBrowserSessionCompletionTransactionService.kt), [로그인 완료 통합 테스트](../../../../mate-backend/mate-api/src/test/java/kr/co/mate/mate_api/application/service/auth/InitialBrowserSessionCompletionIntegrationTest.kt) |
+| 가입을 어느 시도에 연결하는가? | [SocialSignupAttemptPolicy](../../../../mate-backend/mate-api/src/main/java/kr/co/mate/mate_api/application/service/auth/socialsignup/SocialSignupAttemptPolicy.kt), [가입 시도 통합 테스트](../../../../mate-backend/mate-api/src/test/java/kr/co/mate/mate_api/application/service/auth/socialsignup/SocialSignupAttemptIntegrationTest.kt) |
+| 프론트 요청은 어떻게 작성하는가? | [참고 클라이언트](../../../../mate-web-reference/src/data/auth/client.ts) |
 
-### DB에 두는 값
-
-| 상태 | 저장하는 값 | 저장 이유 |
-| --- | --- | --- |
-| OAuth authorization 거래 | provider, state·binding·nonce digest, 암호화 PKCE verifier, 내부 return path, 상태와 시각 | callback을 정확히 한 번 claim하고 만료·완료·실패를 설명한다. PKCE 암호문은 claim과 동시에 제거한다. |
-| 신규 가입 거래 | provider, `sub`, signup ticket digest, 확인 이메일, 제한된 profile snapshot, 내부 return path, 상태와 시각 | callback과 사용자 가입 확정을 제한 시간 동안 잇는다. 소비·실패 시 ticket digest를 제거한다. |
-| social identity | Account ID, `GOOGLE + sub`, 최근 인증 시각, 최근 Google 확인 이메일과 시각 | 이메일과 무관한 기존 Account 판정 |
-| WEB login session | session ID, Account ID, refresh digest, 절대 만료, 갱신·폐기·교체 이력 | refresh 회전, logout과 새 로그인 교체를 서버에서 판정 |
-
-### 저장하지 않는 값
-
-- OAuth `state`, browser binding, `nonce` 원문을 DB에 저장하지 않는다.
-- PKCE verifier 평문을 저장하지 않는다. 암호문도 callback claim 뒤에는 DB에 남기지 않는다.
-- Google authorization code를 DB에 저장하지 않는다.
-- Google ID token, Google access token, Google refresh token을 저장하지 않는다. 현재 token 응답에서는 ID token만 읽어 검증한다.
-- Mate refresh credential 원문을 DB에 저장하지 않는다.
-- Mate access JWT 원문을 DB session에 저장하지 않는다.
-- callback이나 Web redirect URL에 Mate access·refresh credential을 넣지 않는다.
-- 현재 Web 참고 구현은 access token을 localStorage나 sessionStorage에 저장하지 않는다.
-
-## 8. 브라우저·Backend·Google·DB 책임 경계
-
-| 주체 | 맡는 책임 | 맡지 않는 책임 |
-| --- | --- | --- |
-| 브라우저 | redirect 수행, path에 맞는 HttpOnly cookie 전송, Origin 제공 | ID token 검증, Account 판정 |
-| Mate Web | Google 시작 navigation, callback·가입 화면, access token 메모리 상태, cookie 변경 요청 직렬화 | HttpOnly credential 원문 해석, `sub`로 DB 조회 |
-| Mate Backend | 방어값 생성·검증, Google code 교환·ID token 검증, identity·Account·session 판정, cookie와 공개 redirect 생성 | Google 사용자 인증 UI, 브라우저의 Web Locks 지원 보장 |
-| Google | 사용자 인증·동의, code와 서명된 ID token 발급, 공식 JWKS 제공 | Mate Account·약관·회사 권한·session 관리 |
-| Mate DB | 일회용 거래 상태, identity 연결, Account, 약관 동의, refresh session 이력과 digest 보존 | 브라우저 cookie 원문, access JWT 원문 보관 |
-
-Backend는 cookie를 사용하는 completion·refresh·logout 요청에서 exact frontend Origin을 검증하고, credentials CORS도 한 개의 정확한 frontend origin만 허용한다. callback GET은 Google redirect를 받아야 하므로 같은 방식의 Web Origin POST가 아니라 `state`와 attempt cookie binding으로 왕복을 검증한다.
-
-## 9. 운영 환경에서 확인할 경계
-
-- 실제 배포의 frontend origin, Google client ID·secret, callback URI와 OAuth encryption/JWT key 값
-- Google Console에 등록된 redirect URI가 배포 설정과 일치하는지
-- TLS 종료, reverse proxy와 브라우저에서 Secure cookie가 실제로 오가는지
-- 운영 DB가 최신 migration까지 적용됐는지와 현재 session·identity 데이터
-- 사용자의 브라우저가 Web Locks를 지원하는지, 지원하지 않을 때 여러 탭 경쟁이 실제로 얼마나 발생하는지
-- provider 장애 시 운영 모니터링·알림과 고객지원 절차
-
-이 항목들은 코드 계약에서 추정하지 않고 배포 환경과 운영 관측으로 별도 확인해야 한다.
-
-## 관련 문서
-
-- [인증 도메인 문서 안내](../../domain/auth/README.md)
-- [Account와 Google 소셜 identity](../../domain/auth/account-and-social-identity.md)
-- [Google OAuth 브라우저 세션 결정](../../decisions/ADR-0009-google-oauth-only-browser-session.md)
+정확한 API schema와 오류 code는 Backend OpenAPI·controller·테스트가 소유한다. 코드의 계약만으로 실제 프론트가 연동됐다고 추정하지 않는다. 실행 환경에서는 허용 Origin, Google Console의 Backend callback URI, HTTPS와 쿠키 전송, 최신 DB migration, 브라우저의 실제 왕복을 확인한다. 비밀값과 실제 환경값을 이 문서에 복사하지 않는다.

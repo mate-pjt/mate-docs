@@ -11,8 +11,9 @@ Mate를 처음 보는 사람이라면 인증을 “Google 버튼을 누르면 to
 ## 먼저 읽을 문서
 
 1. [Account와 Google 소셜 identity](account-and-social-identity.md) — Google `sub`, 연락용 이메일, 가입·로그인·계정 확인을 서로 구분하는 이유
-2. [Google 브라우저 로그인 Runtime](../../runtime/auth/google-browser-login.md) — redirect, callback, `state`·`nonce`·PKCE, callback handoff, access·refresh session의 전체 실행 순서
-3. [ADR-0009 Google OAuth만 사용하는 브라우저 세션](../../decisions/ADR-0009-google-oauth-only-browser-session.md) — 현재 방식을 선택하고 다른 대안을 제외한 결정 근거
+2. [Google 브라우저 로그인 Runtime](../../runtime/auth/google-browser-login.md) — redirect, callback, `state`·`nonce`·PKCE, 시도별 쿠키·프론트 복귀·로그인 완료, access·refresh session의 전체 실행 순서
+3. [ADR-0009 Google OAuth만 사용하는 브라우저 세션](../../decisions/ADR-0009-google-oauth-only-browser-session.md) — Google과 Mate 세션을 구분한 최초 결정 근거
+4. [ADR-0015 로그인 시도에 연결한 프론트 복귀와 세션 완료](../../decisions/ADR-0015-oauth-attempt-bound-session-completion.md) — 여러 프론트의 복귀, 같은 시도 쿠키와 세션 발급 시점의 결정
 
 ## 한눈에 보는 경계
 
@@ -45,4 +46,4 @@ Google 인증
 
 ## 현재 문서의 근거와 한계
 
-이 문서는 `mate-backend`와 `mate-web-reference`의 committed `main` 코드·테스트·설정을 기준으로 한다. 실제 배포 환경의 Google Console 설정, 환경변수, cookie 전송 여부, 운영 DB 상태와 사용 브라우저의 Web Locks 지원 여부는 저장소만으로 확인하지 않았다.
+정확한 계약은 `mate-backend`의 코드·테스트·설정과 `mate-web-reference`의 참고 클라이언트에서 확인한다. 실제 배포 환경의 Google Console 설정, 환경변수, cookie 전송 여부, 운영 DB 상태와 사용 브라우저의 Web Locks 지원 여부는 저장소만으로 확인하지 않았다.
