@@ -60,7 +60,7 @@ flowchart LR
     NTS["국세청 사업자 API<br/>사업 상태·진위 확인"]
     GOOGLE["Google OAuth<br/>사용자 신원 확인"]
     STORAGE["S3 호환 객체 저장소<br/>회사 증명 문서 보관"]
-    MAIL["메일 전달 시스템<br/>회사 초대 메일"]
+    MAIL["메일 전달 시스템<br/>인증번호·팀 초대·맞춤 공고"]
 
     USER -->|"공고 탐색·필터·회사 등록"| MATE
     COMPANY_ADMIN -->|"소속·직급·권한 관리"| MATE
@@ -69,7 +69,7 @@ flowchart LR
     MATE -->|"사업자 검증"| NTS
     MATE -->|"로그인 위임"| GOOGLE
     MATE -->|"암호화 보관·제한된 접근"| STORAGE
-    MATE -->|"초대 발송"| MAIL
+    MATE -->|"안내 메일 제출"| MAIL
 ```
 
 이 위임 방식 덕분에 Mate는 계정과 세션을 관리하되 사용자의 Google 비밀번호 보관 책임은 갖지 않는다.
@@ -114,7 +114,7 @@ flowchart TB
     NARA["조달청·나라장터 API"]
     NTS["국세청 API"]
     GOOGLE["Google OAuth"]
-    MAIL["SMTP 메일 시스템"]
+    MAIL["메일 전달 시스템<br/>prod: SES API · dev: Mailpit SMTP"]
 
     USER --> FRONTEND
     OPERATOR --> ADMIN
@@ -181,6 +181,24 @@ Building Block L1은 한 컨테이너 안의 가장 큰 책임 구획이다. `ma
 ### 회사 확인과 등록
 
 인증된 사용자는 사업자등록증명을 객체 저장소에 직접 업로드하고 Backend에 완료를 알린다. Backend는 `mate-ai`에 짧은 수명의 읽기 URL을 주어 문서 종류와 핵심 필드를 판독하게 하고, 국세청과 나라장터 공식 API로 사업 상태·진위·조달업체 정보를 확인하거나 보강한다. 결과와 출처를 사용자가 확인할 후보안으로 제시한 뒤 회사명·주소·업종 등 허용된 값을 확인해 회사를 등록한다. 사업자번호만으로 시작하는 경로도 별도로 존재하지만, 자동으로 얻지 못한 정보와 미확인 상태를 검증 완료처럼 표시하지 않는다.
+
+### 안내 메일 전송과 운영 상태
+
+인증번호·팀 초대·맞춤 공고는 기능별 안내 내용을 작성하고, 제목·본문·주소를 담은 하나의 메일 봉투인 MIME을 확정해 한 수신자에게 제출한다. 맞춤 공고는 실제로 제출할 MIME의 크기를 검사하며, 검사 후 내용을 다시 만들지 않는다. 기능별 업무 결과와 재시도 정책은 각 기능이 소유한다. 자세한 업무 규칙은 [알림 도메인 안내](../domain/notification/overview.md)에서 확인한다.
+
+| 환경 | 전송과 설정 경계 |
+|---|---|
+| 운영 `prod` | SES v2 API의 Raw `SendEmail`을 사용한다. SSM의 SES 리전과 configuration set을 필수로 검증하고, SMTP 설정이나 자동 fallback에 의존하지 않는다. |
+| 개발 `dev` | Mailpit SMTP를 사용한다. SES client와 자격 증명 공급자를 만들지 않는다. |
+| 테스트 `test` | SMTP 또는 전송 대역으로 계약을 검증하며 실제 운영 SES에 의존하지 않는다. |
+
+운영 자격 증명은 기본 자격 증명 체인(`DefaultCredentialsProvider`)으로 조회한다. 운영 profile의 `credential_process`와 Roles Anywhere가 임시 자격 증명을 공급하고 갱신하는 구성이 전제다. 기본 체인에서 환경의 장기 키가 먼저 선택되지 않는지, helper가 실제 운영 환경에서 실행되는지는 배포 환경에서 별도로 확인해야 한다.
+
+SES SDK의 제출 시도는 한 번이다. 명확한 요청 제한 미접수만 맞춤 공고의 기존 제한 재시도(30초·120초 대기, 최초 포함 최대 3회)에 연결한다. timeout·응답 유실·5xx처럼 접수 여부를 모르면 `UNKNOWN`으로 남기고 자동 재발송하지 않는다. SES 접수 성공은 수신함 도착 보장이 아니며, production access·sandbox·발송 한도·권한과 실제 전달 상태는 별도 운영 점검 대상이다.
+
+인증이 필요한 `/actuator/health/mail`은 개발 SMTP에만 제공한다. 운영에는 mail health group이나 SES 상태를 주기적으로 조회하는 health 검사가 없다. 메일 장애는 liveness의 생존 상태와 readiness의 준비 상태·DB 검사에 섞지 않는다. 운영 메일 상태는 민감정보를 제외한 발송 결과와 별도 SES 운영 점검으로 확인한다.
+
+운영 장애 시 발송을 중지하고 SES를 지원하는 검증 이미지 또는 수정 이미지로 복구한다. SES 전용 SSM을 사용하는 상태에서 이전 SMTP 전용 운영 이미지를 단순 재배포하는 것은 유효한 복구가 아니다.
 
 ### 운영 복구
 
