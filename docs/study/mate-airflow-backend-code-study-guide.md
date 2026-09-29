@@ -150,6 +150,18 @@ API 호출 1번
 
 목표: DAG 코드 밖으로 분리된 설정, 로깅과 오류 처리 구조를 이해한다.
 
+일반 실행 코드는 `components/mate_pipelines/`에 두고, `plugins/`는 실제
+Airflow 확장 기능을 위한 위치로 구분한다. 일반 코드를 plugin 탐색 대상에 두면
+필요한 import 외에 디렉터리 탐색으로 코드가 다시 로딩될 수 있기 때문이다.
+Python import 이름은 `mate_pipelines.*`이며, `components`는 검색 경로이지
+import 이름의 일부가 아니다. 이 분리는 plugin 탐색의 불필요한 로딩을 없애지만,
+DAG와 새 Task 프로세스가 필요한 모듈을 읽는 비용까지 없애지는 않는다.
+
+실행 경로를 변경해 배포할 때는 패키지 파일과 Compose 설정을 함께 반영하고,
+Scheduler·DAG processor·API server가 같은 revision과 mount를 사용하도록
+재생성한다. 소스만 교체하거나 일부 서비스에만 경로를 적용하지 않는다.
+되돌릴 때도 패키지 위치와 실행 설정을 함께 되돌린다.
+
 - `L02-01` `runtime_config.py`와 환경변수 파싱
 - `L02-02` dataclass, type hint, optional과 기본값 문법
 - `L02-03` Airflow Variable·Connection과 일반 환경변수의 차이
@@ -160,11 +172,11 @@ API 호출 1번
 
 대표 코드:
 
-- `mate-pipelines/plugins/mate_pipelines/runtime_config.py`
-- `mate-pipelines/plugins/mate_pipelines/task_execution.py`
-- `mate-pipelines/plugins/mate_pipelines/remote_errors.py`
-- `mate-pipelines/plugins/mate_pipelines/pipeline_logging.py`
-- `mate-pipelines/plugins/mate_pipelines/nara/airflow_config.py`
+- `mate-pipelines/components/mate_pipelines/runtime_config.py`
+- `mate-pipelines/components/mate_pipelines/task_execution.py`
+- `mate-pipelines/components/mate_pipelines/remote_errors.py`
+- `mate-pipelines/components/mate_pipelines/pipeline_logging.py`
+- `mate-pipelines/components/mate_pipelines/nara/airflow_config.py`
 
 ### Part 3. Collection Run 시작 기능
 
@@ -184,7 +196,7 @@ API 호출 1번
 
 대표 코드:
 
-- `mate-pipelines/plugins/mate_pipelines/backend/client.py`
+- `mate-pipelines/components/mate_pipelines/backend/client.py`
 - `mate-backend/mate-api/src/main/java/kr/co/mate/mate_api/adapter/input/web/bid/NaraCollectionRunController.kt`
 - `mate-backend/mate-api/src/main/java/kr/co/mate/mate_api/application/service/bid/collectionrun/NaraCollectionRunService.kt`
 - `mate-backend/mate-api/src/main/java/kr/co/mate/mate_api/adapter/out/persistence/bid/NaraCollectionRunPersistenceAdapter.kt`
@@ -207,9 +219,9 @@ API 호출 1번
 
 대표 코드:
 
-- `mate-pipelines/plugins/mate_pipelines/nara/window.py`
-- `mate-pipelines/plugins/mate_pipelines/nara/keys.py`
-- `mate-pipelines/plugins/mate_pipelines/nara/payloads.py`
+- `mate-pipelines/components/mate_pipelines/nara/window.py`
+- `mate-pipelines/components/mate_pipelines/nara/keys.py`
+- `mate-pipelines/components/mate_pipelines/nara/payloads.py`
 - `mate-docs/docs/lessons/airflow-zero-length-mapping-trigger-rule.md`
 
 ### Part 5. 나라장터 API 호출
@@ -228,8 +240,8 @@ API 호출 1번
 
 대표 코드:
 
-- `mate-pipelines/plugins/mate_pipelines/nara/client.py`
-- `mate-pipelines/plugins/mate_pipelines/nara/payloads.py`
+- `mate-pipelines/components/mate_pipelines/nara/client.py`
+- `mate-pipelines/components/mate_pipelines/nara/payloads.py`
 
 ### Part 6. Airflow에서 Backend로 원문 전달
 
@@ -247,8 +259,8 @@ API 호출 1번
 
 대표 코드:
 
-- `mate-pipelines/plugins/mate_pipelines/backend/client.py`
-- `mate-pipelines/plugins/mate_pipelines/nara/payloads.py`
+- `mate-pipelines/components/mate_pipelines/backend/client.py`
+- `mate-pipelines/components/mate_pipelines/nara/payloads.py`
 - `mate-backend/mate-api/src/main/java/kr/co/mate/mate_api/global/security/InternalApiTokenFilter.kt`
 
 ### Part 7. Backend HTTP 입구와 헥사고날 구조
@@ -432,7 +444,7 @@ API 호출 1번
 대표 코드:
 
 - `mate-pipelines/dags/nara_bid_notice_license_limit_sync.py`
-- `mate-pipelines/plugins/mate_pipelines/nara/license_limit_payloads.py`
+- `mate-pipelines/components/mate_pipelines/nara/license_limit_payloads.py`
 - Backend의 `application/service/bid/licenselimit` 패키지
 - `mate-backend/mate-api/src/main/resources/db/migration/V8__bid_notice_license_limits.sql`
 
@@ -451,7 +463,7 @@ API 호출 1번
 
 대표 코드:
 
-- `mate-pipelines/plugins/mate_pipelines/nara/participation_region_payloads.py`
+- `mate-pipelines/components/mate_pipelines/nara/participation_region_payloads.py`
 - Backend의 `application/service/bid/participationregion` 패키지
 - `mate-backend/mate-api/src/main/resources/db/migration/V12__participation_region_model.sql`
 - `mate-docs/docs/domain/participation-region.md`

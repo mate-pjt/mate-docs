@@ -2,7 +2,9 @@
 
 ## 상태
 
-Accepted
+Accepted. 세션 발급 시점·완료 credential·재교환 정책은 [ADR-0015](ADR-0015-oauth-attempt-bound-session-completion.md)로 대체되었다.
+
+아래 본문은 당시 결정의 기록이다. 현재 브라우저 왕복과 쿠키 계약은 [Google 브라우저 로그인 Runtime](../runtime/auth/google-browser-login.md)을 따른다.
 
 ## 맥락과 문제
 

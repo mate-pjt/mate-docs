@@ -40,7 +40,8 @@ ADR은 작업 현황판이 아니다. 진행 상태와 다음 구현 순서는 L
 
 ### 로그인, 회사와 권한
 
-- [ADR-0009 Google OAuth와 Mate 브라우저 세션](ADR-0009-google-oauth-only-browser-session.md)
+- [ADR-0009 Google OAuth와 Mate 브라우저 세션](ADR-0009-google-oauth-only-browser-session.md) — 세션 완료 방식은 ADR-0015로 대체
+- [ADR-0015 로그인 시도에 연결한 프론트 복귀와 세션 완료](ADR-0015-oauth-attempt-bound-session-completion.md)
 - [ADR-0010 인증·미인증 회사 등록](ADR-0010-verified-and-unverified-company-registration.md)
 - [ADR-0011 회사 권한·직급과 관리자 불변조건](ADR-0011-company-permissions-positions-and-admin-invariant.md)
 - [ADR-0012 회사 병합과 분쟁 수명주기](ADR-0012-company-merge-and-dispute-lifecycle.md)
