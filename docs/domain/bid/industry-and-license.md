@@ -123,13 +123,27 @@ OR 약국
 
 첫째, 공고 API의 `permsnIndstrytyList`는 해당 공고가 직접 명시한 대체 업종이다.
 
-둘째, 업종 마스터의 `inclsnLcns`는 기준 업종이 포함하는 면허 관계의 공식 원문이다. Mate는 파싱된 현재 관계를 `industry_inclusion_relations`에 두고, 공고 처리 당시 사용한 관계를 `bid_notice_license_limit_inclusion_snapshots`에 고정한다.
+둘째, 업종 마스터의 `inclsnLcns`는 **제한 업종 → 허용 업종** 관계의 원문이다. 제한 업종은 공고가 요구하는 자격이고, 허용 업종은 그 요구를 대신 만족할 수 있다고 명시된 자격이다.
+
+예를 들어 `토목공사업(0001) → 토목건축공사업(0003)`은 `0001`을 요구한 공고에서 `0003`도 허용한다는 뜻이다. 이 관계 하나로 반대 방향까지 허용되지는 않는다.
+
+원문의 관계 한 묶음은 `순번^제한 코드^제한 이름^허용 코드^허용 이름`으로 해석한다. 바깥 항목의 `indstrytyCd`가 제한 코드 쪽으로 오든 허용 코드 쪽으로 오든, 관계 자체의 두 번째·네 번째 값으로 방향을 결정한다. 바깥 코드 아래 나열됐다는 이유로 모든 관계의 출발점을 그 코드로 바꾸지 않는다. 여러 묶음은 각각 해석하고 같은 제한·허용 쌍은 중복을 제거한다.
+
+Mate는 검증해 확정한 현재 관계를 `industry_inclusion_relations`에 두고, 공고 처리 당시 사용한 관계를 `bid_notice_license_limit_inclusion_snapshots`에 고정한다.
 
 이 스냅샷이 필요한 이유는 업종 마스터가 나중에 바뀌어도 과거 공고 처리 결과가 어떤 공식 관계를 사용했는지 설명하기 위해서다.
 
 최종 표시 업종은 공고 원문에서 직접 온 값과 업종 마스터 포함 관계에서 확장된 값을 합칠 수 있다. 각 항목은 `from_notice_api`, `from_industry_master`로 출처를 구분한다.
 
 허용 업종을 펼친 결과는 검색 후보를 넓히지만, 원래 어느 요구의 대체안이었는지는 정확한 조건 테이블에서 확인해야 한다.
+
+### 새 관측과 현재 관계를 구분한다
+
+기본 업종이 정상이라는 사실과 그 업종의 모든 허용 관계를 신뢰할 수 있다는 사실은 다르다. 관계 원문 일부에 오류가 있어도 유효한 기본 정보는 보존할 수 있지만, 불완전한 관계로 현재 허용 범위를 교체하지 않는다.
+
+한 페이지에 기존 관계가 없거나 한 항목의 값이 비어 있다는 이유만으로 관계를 제거하지 않는다. 완전성과 최신성 검증을 통과한 전체 수집 결과에서만 누락 관계의 비활성화 여부를 판단한다. 전체 응답이 0건이거나 결과를 확정할 수 없으면 기존 관계를 유지한다.
+
+현재 관계가 바뀌어도 과거 공고가 사용한 관계와 스냅샷은 보존한다. 현재 기준표를 갱신하는 것과 이미 처리한 공고의 근거를 다시 계산하는 것은 별개의 일이다. 전체 회차와 재처리의 시간 순서는 [Source payload 처리](../../runtime/collection/source-payload-processing.md)에서 설명한다.
 
 ## 정확한 조건과 검색 색인은 목적이 다르다
 
@@ -202,7 +216,7 @@ OR 약국
 
 `mate-pipelines`는 업종 마스터와 면허 제한 API를 호출하고 페이지 원문을 backend에 전달한다. backend는 원문 저장, 파싱, 업종 매핑, 조건 저장, publication 교체와 검색 색인 동기화를 책임진다.
 
-HTTP 접수 성공은 정규화 완료가 아니다. pipelines는 backend 처리 준비 상태를 확인한 뒤 collection operation 완료를 요청한다.
+HTTP 접수 성공은 정규화 완료가 아니다. 공고 면허 제한 수집은 backend 처리 준비 상태를 확인한 뒤 collection operation 완료를 요청한다. 업종 마스터는 페이지별 기본 정보 처리와 별도로 전체 수집 회차의 관계 반영 결과를 확인한다.
 
 이 경계는 수집 도구가 AND/OR나 업종 매핑을 임의로 결정하지 않게 한다.
 
@@ -210,6 +224,7 @@ HTTP 접수 성공은 정규화 완료가 아니다. pipelines는 backend 처리
 
 - 회사 보유 업종, 공고 요구 조건, 개인 검색 필터를 같은 값으로 취급하지 않는다.
 - 공식 코드가 있으면 이름보다 코드를 우선한다.
+- 업종 포함 관계는 제한 업종에서 허용 업종으로 읽으며, 바깥 항목이나 역방향을 근거로 의미를 뒤집지 않는다.
 - 공고 원문과 정확한 AND/OR 구조를 납작한 검색 목록으로 대체하지 않는다.
 - `NO_ROWS`와 실패·미확정을 구분한다.
 - 실패한 새 시도가 마지막 정상 publication을 지우지 않게 한다.
@@ -223,3 +238,5 @@ HTTP 접수 성공은 정규화 완료가 아니다. pipelines는 backend 처리
 - [회사 개요와 프로필](../company/overview-and-profile.md)
 - [참가가능지역](participation-region.md)
 - [Source payload 처리](../../runtime/collection/source-payload-processing.md)
+
+관계 원문의 방향·중복·충돌 판정은 Backend의 [업종 포함 관계 파서](https://github.com/mate-pjt/mate-backend/blob/0827ceb874063239e4de6a541023c726725195fb/mate-api/src/main/java/kr/co/mate/mate_api/application/service/industry/sourcepayload/parser/NaraIndustryInclusionRelationParser.kt)에서 대조할 수 있다.
