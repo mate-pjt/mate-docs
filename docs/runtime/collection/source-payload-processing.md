@@ -50,8 +50,9 @@
 공통 Job에는 큰 JSON을 넣지 않는다.
 원문은 API 성격에 맞는 도메인별 source payload table에 둔다.
 이렇게 하면 원문의 서로 다른 제약과 보존 방식을 유지하면서도 선점, 재시도, 복구 규칙은 공통으로 사용할 수 있다.
-Job과 도메인 source payload는 한 API 응답을 기준으로 1:1로 연결한다.
-한 응답을 여러 Job으로 나누거나 여러 응답을 한 Job에 합치지 않는다.
+최초 접수에서는 API 응답 한 묶음과 Job 하나를 함께 만든다. 하나의 Job이 여러 응답을 합쳐 처리하지 않는다.
+
+원문 하나가 평생 Job 하나만 가진다는 뜻은 아니다. 업종 마스터는 종료된 실패를 명시적으로 재처리할 때 같은 원문에 새 Job을 연결한다. 현재 처리 Job과 과거 처리 Job을 구분하므로, 원문은 한 번 보관하면서 시도별 결과와 실패 근거를 남길 수 있다. 다른 원문 종류에 이 복구 방식을 자동으로 적용하지는 않는다.
 
 ## 전체 처리 순서
 
@@ -97,7 +98,7 @@ Job만 있고 원문이 없는 상태를 정상 접수 결과로 만들지 않�
 DB의 foreign key는 source payload가 존재하지 않는 Job을 참조하지 못하게 한다.
 
 `foreign key`는 한 table의 값이 다른 table의 실제 행을 가리키도록 강제하는 DB 규칙이다.
-source payload의 `processing_job_id`에는 unique 규칙도 둔다.
+직접 연결하는 source payload의 `processing_job_id`에는 unique 규칙도 둔다. 업종 마스터의 이 값은 현재 처리 Job을 가리키며, 별도의 연결 이력이 각 Job과 원문 하나의 소속을 보존한다.
 
 `unique`는 같은 값이 두 행에 중복 저장되지 못하게 하는 규칙이다.
 
@@ -242,32 +243,75 @@ stateDiagram-v2
 실패 item은 있지만 성공 item이 하나도 없으면 `FAILED`다.
 단, `PURCHASE_ITEM`은 원문 페이지를 끝까지 해석하고 모든 item failure를 보존했다면 성공 item이 0이어도 `PARTIALLY_PROCESSED`다.
 이 예외는 페이지 처리 완료와 이후 target 단위 결과 판정을 분리하기 위한 것이다.
+업종 마스터도 기본 정보와 관계의 결과를 구분한다. 관계 오류 때문에 성공 item이 0이어도 유효한 기본 업종이 실제 저장됐다면 `PARTIALLY_PROCESSED`가 될 수 있다. 따라서 item 성공 건수와 기본 업종 저장 건수는 같은 지표가 아니다. 관계가 보류된 항목의 위치와 이유, 기본 정보 저장 성과를 각각 남긴다.
 깨진 envelope처럼 item 분류 자체를 신뢰할 수 없는 경우에는 이 예외를 적용하지 않고 `FAILED`다.
+
+## 업종 마스터의 재시도와 명시 재처리
+
+일시적인 DB 오류에서 다시 실행하는 것과, 종료된 실패를 새 해석으로 복구하는 것은 서로 다르다.
+
+| 구분 | 작업과 원문 | 지키는 경계 |
+|---|---|---|
+| 기술 재시도 | 같은 Job과 같은 원문을 다시 처리한다. | 공통 claim, 시도 횟수, 대기 시각과 processing token으로 실행을 통제한다. |
+| 명시 재처리 | 같은 원문에 이전 Job을 가리키는 새 Job을 연결한다. | 이전 종료 상태와 실패 이력을 보존하고 현재 처리 Job만 교체한다. |
+
+명시 재처리는 요청자가 알고 있는 현재 Job이 실제 현재 Job과 같고, 그 Job이 `FAILED` 또는 `PARTIALLY_PROCESSED`이며 아직 관계 반영에 사용되지 않은 원문에 한해 허용한다. 이미 반영된 원문을 새 시도로 바꿔 과거 반영 근거를 움직이지 않는다. 과거 구조에서 이관한 원문은 미반영임을 확인할 근거도 필요하다.
+
+같은 복구 식별자로 요청을 반복하면 처음 만든 후속 Job을 반환한다. 서로 다른 요청이 동시에 현재 Job을 갈라놓거나, 오래된 Job을 기준으로 새 복구를 덧붙이지 못하게 검증한다. 새 Job을 만들더라도 원문의 수집 시각이 최신으로 바뀌지는 않으므로 오래된 관측값으로 최신 업종을 덮어쓰지 않는다.
+
+## 업종 전체 수집은 페이지 처리와 관계 반영을 구분한다
+
+업종 코드·이름 같은 기본 정보는 정상 항목부터 저장할 수 있다. 그러나 한 페이지에 어떤 관계가 없다는 사실만으로 그 관계가 폐지됐다고 판단할 수는 없다. 전체 관계를 교체하려면 수집 범위 전체가 도착했고 그 결과를 신뢰할 수 있는지 먼저 확인해야 한다.
+
+| 단위 | 끝났다는 뜻 | 아직 뜻하지 않는 것 |
+|---|---|---|
+| 원문 접수 | 원문과 처리 Job을 안전하게 보관했다. | 기본 정보 처리 완료 |
+| 페이지 정상·부분 처리 종료 | 기본 정보 처리와 실패 분류가 끝났다. | 현재 관계 집합 교체 |
+| 전체 회차 `APPLIED` | 검증된 전체 관계 변경과 반영 근거를 함께 확정했다. | 원천 API가 수집 내내 같은 시점의 데이터를 제공했다는 보장 |
+
+정상 경로는 다음과 같다.
+
+1. Pipelines가 전체 수집 회차를 등록하고 각 페이지를 그 회차에 연결해 전달한다.
+2. Backend는 원문별 Job으로 기본 정보와 실패 위치를 저장한다. 이 단계에서는 현재 관계를 교체하지 않는다.
+3. Pipelines가 모든 페이지의 전송을 마친 뒤 회차 상태를 조회해 건수·누락·실패를 대조하고, 처리 중인 Job이 없을 때까지 기다린다. 그때 확인한 회차 revision을 고정해 완료를 요청한다. 완료 요청에 원문이나 Job 목록을 다시 보내는 것이 아니라 Backend에 보존된 회차 자료를 검증한다.
+4. Backend는 전체 범위, 페이지와 건수의 일치, 코드의 중복·누락, 각 원문의 현재 Job과 관계 해석 결과를 확인한다. 같은 회차의 다른 기본 항목으로 관계의 빈 이름을 보완할 수 있지만, 다른 회차의 이름이나 임의 추정으로 근거를 만들지 않는다.
+5. 반영 직전에도 처리 결과와 관계 기준이 바뀌지 않았는지 다시 검사한다. 통과하면 추가·갱신·비활성화, 반영에 사용한 Job과 완료 상태를 같은 transaction으로 확정한다.
+
+Pipelines는 모든 페이지의 HTTP 접수나 Job 종료만으로 전체 관계 반영을 성공 처리하지 않는다. 최종 `APPLIED`와 관계 반영 상태 `COMMITTED`를 확인해야 한다. 끝까지 해소되지 않은 항목 오류, 페이지 누락, 충돌 또는 전체 0건처럼 안전한 교체 근거가 없는 결과는 기존 관계를 유지한다. 일부 정상 기본 정보가 저장됐더라도 관계 반영이 보류될 수 있다.
+
+회차 상태 `INCOMPLETE`는 아직 완료를 확정하지 못한 상태이고 `BLOCKED`는 검산 결과 반영이 차단된 상태다. Pipelines는 처리 중인 경우에만 기다린다. 실패·차단을 성공으로 간주하거나, revision 충돌을 새 값으로 자동 덮어쓰거나, 명시 재처리를 자동 실행하지 않는다.
+
+전체 업종이 0건이라는 응답과, 정상 업종을 모두 받은 결과에서 허용 관계가 비어 있다는 관측은 다르다. 전자는 기존 전체 관계를 지우는 근거로 쓰지 않는다. 후자는 업종이 1건 이상인 전체 회차의 완전성·최신성 및 해당 관계의 비활성화 조건까지 충족해야 반영할 수 있다. 부분 페이지나 단일 항목의 빈 값만으로 관계를 삭제하지 않는다.
+
+완료 응답이 유실돼 같은 요청을 다시 보내더라도 이미 확정된 결과를 재사용한다. 검증된 새 회차를 반영할 때도 과거 공고가 참조하는 관계 행과 당시의 근거는 물리 삭제하지 않는다. 관계 방향과 공고 근거의 업무 의미는 [업종과 면허 제한](../../domain/bid/industry-and-license.md)이 소유한다.
+
+이 검증은 Backend가 받은 데이터의 정합성을 확인하는 장치다. 원천 API의 페이지들이 모두 동일 시점의 원자적 snapshot이라는 보장까지 만들지는 못한다.
 
 ## 여러 층의 멱등성이 함께 작동한다
 
 한 가지 unique key만으로 전체 중복을 막는 것이 아니다.
 
 - 접수: `request_key` unique와 insert-if-absent가 Job 중복을 막는다.
-- 원문 연결: `processing_job_id` unique가 Job당 원문 하나를 보장한다.
+- 원문 연결: 직접 연결의 `processing_job_id` unique 또는 업종의 Job 연결 이력이 Job당 원문 하나를 보장한다.
 - 실행: 조건부 claim이 동시에 실행하는 worker를 하나로 제한한다.
 - 완료: processing token fencing이 오래된 worker의 쓰기를 막는다.
 - 결과: 도메인 key 기반 upsert가 같은 결과 행의 중복을 막는다.
-- failure: source payload와 item index 같은 고유 조합이 같은 오류의 중복을 막는다.
+- failure: source payload와 item index 같은 고유 조합이 같은 오류의 중복을 막는다. 업종은 Job과 항목·관계 위치를 함께 구분해 새 재처리가 이전 실패 근거를 덮어쓰지 않는다.
 이 조합 덕분에 event 중복, scheduler 재제출, 서버 재시작이 있어도 안전하게 같은 Job을 다시 시도할 수 있다.
 
 ## 반드시 유지할 불변식
 
 `불변식`은 어느 실행 순서에서도 항상 참이어야 하는 규칙이다.
 
-- Job과 source payload는 함께 commit된다.
+- 최초 접수의 Job과 source payload는 함께 commit된다. 업종의 명시 재처리는 새 Job·기존 원문 연결·현재 Job 교체를 함께 commit한다.
 - 같은 request key는 같은 논리 요청만 가리킨다.
-- source payload 하나는 processing Job 하나에만 연결된다.
+- Job 하나는 원문 하나만 처리한다. 업종 원문은 현재 Job 하나와 과거 Job 이력을 구분한다.
 - `PROCESSING`만 token과 처리 시작 시각을 가진다.
 - `RETRY_WAIT`만 다음 재시도 시각을 가진다.
 - 현재 token을 가진 worker만 결과를 확정한다.
 - 정상·부분 성공의 item 수는 성공, 실패, 제외 합계와 같다.
 - 결과와 최종 Job 상태는 같은 transaction에서 확정된다.
+- 업종의 페이지 처리 완료는 현재 관계 반영 완료가 아니다. 검증된 전체 회차만 현재 관계를 교체한다.
 이 규칙을 변경할 때는 동시 접수, 동시 claim, stale token, 결과 rollback, queue 거부를 함께 검증해야 한다.
 
 ## 관련 문서
@@ -275,3 +319,9 @@ stateDiagram-v2
 - [복구와 readiness](recovery-and-readiness.md)
 - [Backend가 원문 처리 비동기를 소유하는 결정](../../decisions/ADR-0006-backend-owned-async-source-payload-processing.md)
 - [부분 성공을 보존하는 결정](../../decisions/ADR-0003-source-payload-partial-success.md)
+
+## 규칙을 확인할 코드
+
+- [업종 명시 재처리](https://github.com/mate-pjt/mate-backend/blob/0827ceb874063239e4de6a541023c726725195fb/mate-api/src/main/java/kr/co/mate/mate_api/application/service/industry/sourcepayload/IndustrySourcePayloadReprocessingService.kt): 현재 Job·미반영 여부와 복구 식별자를 검사하고 이전 시도에 새 Job을 연결한다.
+- [전체 회차 반영](https://github.com/mate-pjt/mate-backend/blob/0827ceb874063239e4de6a541023c726725195fb/mate-api/src/main/java/kr/co/mate/mate_api/application/service/industry/sync/IndustryMasterSyncCompletionFinalizer.kt): 반영 직전 기준을 다시 검사하고 관계 변경과 반영 상태를 함께 확정한다.
+- [수집 측 완료 판단](https://github.com/mate-pjt/mate-pipelines/blob/2f0b2d82f4b0a77545deec0f4feb72f491d6948e/components/mate_pipelines/industry_master/sync_runtime.py): 전송 후 처리 결과를 기다리고 고정 revision으로 완료를 요청한다.
