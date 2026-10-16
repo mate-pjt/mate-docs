@@ -139,11 +139,15 @@ Mate는 검증해 확정한 현재 관계를 `industry_inclusion_relations`에 �
 
 ### 새 관측과 현재 관계를 구분한다
 
-기본 업종이 정상이라는 사실과 그 업종의 모든 허용 관계를 신뢰할 수 있다는 사실은 다르다. 관계 원문 일부에 오류가 있어도 유효한 기본 정보는 보존할 수 있지만, 불완전한 관계로 현재 허용 범위를 교체하지 않는다.
+기본 업종이 정상이라는 사실과 그 업종의 모든 허용 관계를 신뢰할 수 있다는 사실은 다르다. 관계 원문 일부에 오류가 있어도 유효한 기본 정보는 보존한다. 전체 수집 범위의 페이지와 기본 정보를 검산한 뒤에는 정상 관계를 반영하고 문제 관계만 보류할 수 있다.
 
-한 페이지에 기존 관계가 없거나 한 항목의 값이 비어 있다는 이유만으로 관계를 제거하지 않는다. 완전성과 최신성 검증을 통과한 전체 수집 결과에서만 누락 관계의 비활성화 여부를 판단한다. 전체 응답이 0건이거나 결과를 확정할 수 없으면 기존 관계를 유지한다.
+부분 반영은 일부 관계가 보류됐지만 정상적인 제한 코드 → 허용 코드 쌍이 1개 이상 있어 그 관계의 추가·허용 업종 이름 변경을 반영하는 것이다. 같은 쌍의 이름이 충돌하거나 오류가 남아 있다면 다른 위치에 정상 중복이 있어도 그 쌍을 보류한다. 정상 관계가 이미 같은 값으로 존재해 변경이 없더라도 채택한 관계로 센다. 정상 관계 없이 보류만 남았다면 관계 반영을 차단한다.
 
-현재 관계가 바뀌어도 과거 공고가 사용한 관계와 스냅샷은 보존한다. 현재 기준표를 갱신하는 것과 이미 처리한 공고의 근거를 다시 계산하는 것은 별개의 일이다. 전체 회차와 재처리의 시간 순서는 [Source payload 처리](../../runtime/collection/source-payload-processing.md)에서 설명한다.
+한 페이지에 기존 관계가 없거나 한 항목의 값이 비어 있다는 이유만으로 관계를 제거하지 않는다. 일부 관계가 보류된 회차에서도 응답 부재로 기존 관계를 비활성화하지 않는다. 보류가 없고 완전성과 최신성 검증을 통과한 전체 수집 결과에서만 누락 관계의 비활성화 여부를 판단한다. 전체 업종 응답이 0건이면 차단하지만, 정상 업종이 1건 이상인 완전한 회차에서 관계가 모두 비어 있는 경우는 별도로 검산한다.
+
+보류된 관계의 원문과 실패 근거, 부분 반영한 과거 회차는 보존한다. 이름 등 누락 정보가 다음 새 전체 수집에서 확인되면 새 회차의 근거로 다시 판단한다. 빈 이름을 보완할 때도 검산된 같은 회차의 기본 정보만 사용하며 다른 회차의 이름을 가져와 추정하지 않는다.
+
+현재 관계가 바뀌어도 과거 공고가 사용한 관계와 스냅샷은 보존한다. 현재 기준표를 갱신하는 것과 이미 처리한 공고의 근거를 다시 계산하는 것은 별개의 일이다. 전체·부분 반영 상태, 집계 단위와 다음 새 수집의 복구 범위는 [Source payload 처리](../../runtime/collection/source-payload-processing.md#업종-전체-수집은-페이지-처리와-관계-반영을-구분한다)에서 설명한다.
 
 ## 정확한 조건과 검색 색인은 목적이 다르다
 
@@ -239,4 +243,4 @@ HTTP 접수 성공은 정규화 완료가 아니다. 공고 면허 제한 수집
 - [참가가능지역](participation-region.md)
 - [Source payload 처리](../../runtime/collection/source-payload-processing.md)
 
-관계 원문의 방향·중복·충돌 판정은 Backend의 [업종 포함 관계 파서](https://github.com/mate-pjt/mate-backend/blob/0827ceb874063239e4de6a541023c726725195fb/mate-api/src/main/java/kr/co/mate/mate_api/application/service/industry/sourcepayload/parser/NaraIndustryInclusionRelationParser.kt)에서 대조할 수 있다.
+관계 원문의 방향·중복·충돌 판정은 Backend의 [업종 포함 관계 파서](https://github.com/mate-pjt/mate-backend/blob/945fb66304965f5a1390f3b180f4b0193ce04ac0/mate-api/src/main/java/kr/co/mate/mate_api/application/service/industry/sourcepayload/parser/NaraIndustryInclusionRelationParser.kt), 정상 관계의 반영과 보류 기준은 [관계 반영 정책](https://github.com/mate-pjt/mate-backend/blob/945fb66304965f5a1390f3b180f4b0193ce04ac0/mate-api/src/main/java/kr/co/mate/mate_api/domain/industry/IndustryInclusionRelationSetPolicy.kt)에서 대조할 수 있다.
