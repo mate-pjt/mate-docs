@@ -4,17 +4,21 @@
 
 이 문서는 source payload 처리 도중 오류나 서버 종료가 생겼을 때 runtime이 어떻게 회복하고, 수집 작업을 끝내도 되는지 어떻게 판단하는지 설명한다.
 정상 접수, DB 선점, token fencing과 결과 확정은 [source payload 처리](source-payload-processing.md)에서 먼저 설명한다.
+Airflow에서 수집 실패를 Backend에 전달하지 못한 경우에는 [같은 회차의 실패 통지만 복구하기](#같은-회차의-실패-통지만-복구하기)를 따른다.
+이 복구는 저장된 원문을 다시 처리하거나 나라장터에서 다시 수집하는 작업과 다르다.
 여기서는 다음 질문에 답한다.
 
 - 어떤 실패를 다시 시도하고 어떤 실패를 즉시 끝내는가?
 - `RETRY_WAIT`와 stale `PROCESSING`은 어떻게 다시 실행되는가?
 - readiness 응답은 무엇을 보장하고 무엇을 보장하지 않는가?
 - 부분 성공과 전체 실패는 어느 범위의 판정인가?
+- 수집 실패 통지만 다시 보내려면 어떤 회차와 Task를 확인해야 하는가?
 - 운영자는 어떤 증거를 보고 어떻게 복구해야 하는가?
 
 ## 먼저 알아둘 말
 
-`retry`는 같은 원문을 다시 처리하면 성공할 가능성이 있을 때 재실행하는 것이다.
+Backend 원문 처리에서 `retry`는 같은 원문을 다시 처리하면 성공할 가능성이 있을 때 재실행하는 것이다.
+Airflow 실패 통지의 retry는 같은 회차·operation의 종료 요청을 다시 보내는 것이다.
 
 `permanent failure`는 같은 입력을 그대로 다시 읽어도 성공하지 않을 영구 실패다.
 
@@ -261,7 +265,69 @@ queue 거부는 데이터 실패와 다른 event code로 기록한다.
 관리자 source trace에서는 공고에 연결된 원문 endpoint, request key, source payload ID, Job 상태, 시도 횟수와 count를 확인할 수 있다.
 failure table의 raw item과 error code는 어떤 데이터가 누락됐는지 확인하는 근거다.
 
+## 같은 회차의 실패 통지만 복구하기
+
+통합 공고 수집 DAG `nara_bid_notice_enrichment_sync`에서는 수집 실패를 판정하는 Task와
+그 실패를 Backend에 알리는 Task를 분리한다. 예를 들어 면허제한 수집이 실패한 뒤 Backend 연결도 끊겼다면,
+연결이 회복됐을 때 필요한 것은 같은 면허제한 operation의 실패 통지다. 나라장터 원문을 다시 조회할 필요는 없다.
+
+먼저 어느 단계가 실패했는지 구분한다.
+
+| 구분 | 확인할 근거 | 복구에서 지킬 경계 |
+| --- | --- | --- |
+| 원문 수집 실패 | 필수 수집·ingest·readiness·complete Task의 실제 상태와 관찰 판정 | 수집 실패는 그대로 남기고 Backend 종료 통지를 별도로 확인한다. |
+| Backend 실패 통지의 일시 오류 | 통지 Task의 timeout, 연결 오류, HTTP 429·5xx와 재시도 상태 | 같은 회차·operation으로 통지를 재시도하며 원문 수집을 반복하지 않는다. |
+| 통지 재시도 소진 | 통지 Task의 실패 상태와 시도 횟수, `willRetry=false` 로그 | 통신 복구와 식별자 확인 후 해당 통지 Task만 재실행한다. |
+
+통지 Task는 일시 오류에 대해 최초 실행을 포함해 최대 3회 시도하며 재시도 간격은 60초다.
+응답의 회차·operation 불일치 같은 계약 오류는 재시도 가능한 통신 오류와 다르다.
+관찰 상태나 회차 ID가 확인되지 않으면 실패 API를 추측해서 호출하지 않으며, 통지 성공으로 처리하지 않는다.
+
+### 재실행 전에 같은 회차인지 확인한다
+
+Airflow에서 `dag_id`, `run_id`, 통지 `task_id`, `map_index=-1`을 확인하고,
+같은 DagRun의 `create_collection_run` XCom에서 양의 정수 `collectionRunId`를 확보한다.
+이 값과 대상 `operation`을 Backend 기록 및 통지 로그와 대조한다.
+Airflow `run_id`와 Backend `collectionRunId`는 서로 다른 식별자다.
+날짜나 window가 같다는 이유로 같은 회차라고 판단하지 않으며, 회차 ID를 확보하지 못하면 복구를 멈춘다.
+ID를 추정하거나 통지 복구용 새 Collection Run을 만들지 않는다.
+
+대상 `observe_<operation 소문자>_operation` Task가 실제로 `success`인지 확인하고,
+그 결과의 `operation`, `status`, `reason`을 읽는다. XCom이 남아 있다는 사실만으로 관찰 Task의 성공을 인정하지 않는다.
+관찰 Task의 `success`는 관찰을 수행했다는 뜻이다. 수집 판정인 `SUCCESS`, `FAILED`, `UPSTREAM_FAILED`,
+`UNCONFIRMED`와 구분한다. 정상 0건·skip의 기준은 [수집 실패 판정과 통지](overview.md#통합-공고-수집의-실패-판정과-통지)를 따른다.
+
+다음 표는 이 DAG에서만 사용하는 통지 Task다. 네 Task는 모두 비분할 Task이므로 `map_index=-1`이다.
+
+| Operation | 통지 `task_id` |
+| --- | --- |
+| `BID_NOTICE_LIST` | `notify_bid_notice_list_operation_failure` |
+| `LICENSE_LIMIT` | `notify_license_limit_operation_failure` |
+| `PARTICIPATION_REGION` | `notify_participation_region_operation_failure` |
+| `PURCHASE_ITEM` | `fail_purchase_item_operation` |
+
+### 통지 Task만 재실행한다
+
+1. 통신 장애가 해소됐고 해당 통지 Task의 자동 재시도가 끝났는지 확인한다. 계약 오류나 식별자 미확인은 통신 복구만으로 해결됐다고 간주하지 않는다.
+2. 면허제한·참가가능지역·구매품목 통지를 복구할 때는 선행 공고 목록 통지의 실제 성공과 `NOT_REQUIRED` 또는 `NOTIFIED` 결과를 먼저 확인한다. 선행 통지가 실패했다면 그 통지 Task부터 복구한다.
+3. 확인한 같은 `dag_id`·`run_id`의 통지 `task_id`·`map_index=-1`만 clear해 재실행한다. clear 대상에 upstream, downstream, 다른 회차를 포함하지 않는다. 전체 DAG, 원문 수집, `create_collection_run`, 관찰 Task, 형제 수집, `assert_*_operation_result`를 함께 clear하지 않는다.
+4. 재실행한 통지 Task의 실제 성공과 반환 결과를 확인한다. `NOTIFIED`라면 같은 회차·operation의 `backendOperationStatus`, `backendRunStatus`, `duplicate`를 대조한다. `NOT_REQUIRED`라면 수집 성공 또는 선행 실패로 별도 통지가 필요 없다는 판정 근거를 확인한다.
+5. 수집 실패 Task와 최종 결과 확인 Task가 보존됐고, 통지 복구가 끝난 뒤 최종 DagRun에 기존 실패가 남는지 확인한다. 독립된 형제 수집, 저장된 원문과 기존 완료 결과도 함께 보존한다.
+
+공고 목록 통지가 복구되면 자식 통지 Task는 필요한 경우 현재 수집 Task 상태를 다시 관찰한다.
+따라서 이전 관찰 결과가 `UNCONFIRMED`였다는 이유만으로 관찰 Task나 원문 수집까지 다시 실행하지 않는다.
+공고 목록의 실패 종료로 후속 operation도 닫혔다면 자식 통지는 별도 실패 요청이 필요 없을 수 있다.
+반대로 공고 목록 완료 응답만 유실되어 Backend에 기존 `COMPLETED`·`PARTIALLY_FAILED` 결과가 남았다면,
+실행하지 못한 자식은 자신의 실패를 별도로 통지할 수 있다. 재관찰 후에도 미확인이면 성공으로 간주하지 않는다.
+
+Backend가 이미 종료한 operation은 중복 통지에 기존 terminal 결과를 반환할 수 있다.
+`COMPLETED`, `PARTIALLY_FAILED`, `FAILED`, `SKIPPED`, `ABORTED` 중 반환된 기존 결과를 보존하며,
+통지를 성공시키려고 완료 결과를 실패로 바꾸거나 원문을 덮어쓰지 않는다.
+통지 Task의 성공은 실패 전달의 복구다. 실제 수집 실패를 성공으로 바꾸는 절차가 아니다.
+
 ## 운영자 복구 순서
+
+아래 순서는 Backend 원문 처리 Job의 복구에 적용한다. Airflow 실패 통지만 복구할 때는 위 절차를 사용한다.
 
 1. readiness에서 pending, failed Job과 missing target 중 무엇이 완료를 막는지 확인한다.
 2. jobId와 requestKey로 처리 로그, source trace, 원문과 failure evidence를 연결한다.
@@ -289,9 +355,14 @@ terminal `FAILED` Job을 운영자가 임의로 `RECEIVED`로 UPDATE하는 것�
 - all failed의 범위를 payload, target, operation 중 하나로 명시했는가?
 - complete transaction의 재검사를 우회하지 않았는가?
 - terminal Job을 직접 수정하지 않고 공식 repair 경로를 사용했는가?
+- 통지 복구에서 같은 회차·operation의 통지 Task만 재실행하고 수집 실패와 최종 판정을 보존했는가?
 
 ## 관련 문서
 
 - [Source payload 처리](source-payload-processing.md)
+- [나라장터 수집 Runtime 개요](overview.md)
 - [부분 성공을 보존하는 결정](../../decisions/ADR-0003-source-payload-partial-success.md)
 - [Backend가 원문 처리 비동기를 소유하는 결정](../../decisions/ADR-0006-backend-owned-async-source-payload-processing.md)
+
+통지 재시도·선행 통지 복구 후 재관찰은 [통지와 최종 결과 확인 코드](https://github.com/mate-pjt/mate-pipelines/blob/08d8a118880ec892c1d7889804087f6f14841fcf/components/mate_pipelines/bid_notice_enrichment/collection_run_flow.py),
+통지 Task만 clear했을 때 다른 Task 상태와 회차 XCom을 보존하는 기준은 [실패 통지 복구 회귀 테스트](https://github.com/mate-pjt/mate-pipelines/blob/08d8a118880ec892c1d7889804087f6f14841fcf/tests/test_mat203_finalization_integration.py)에서 확인한다.
