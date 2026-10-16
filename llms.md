@@ -69,6 +69,10 @@
 - 처리 실패를 복구하고 완료를 판단하는 방법: [Source payload 복구와 readiness](docs/runtime/collection/recovery-and-readiness.md)
 - 기초금액을 포함한 공고 보강 흐름: [공고 보강 수집 operation](docs/runtime/collection/enrichment-operations.md)
 
+### Backend 배포 때문에 수집을 멈추고 다시 시작해야 하는가?
+
+[중단이 필요한 Backend 배포](docs/runtime/deployment/backend-maintenance.md)에서 정책·도구가 설치된 환경의 배포 방식 선택, 수집 정지·서버 교체·원래 상태 복원 순서와 실패 경계를 읽는다. 최초 서버 도구 설치와 코드 검증, 실제 운영 적용은 따로 확인한다.
+
 ### 왜 이 기술이나 처리 방식을 선택했는가?
 
 결정의 이유가 필요할 때만 관련 ADR을 읽는다. 전체 목록과 ADR 작성 기준은 [설계 결정 안내](docs/decisions/README.md)에 있다.
