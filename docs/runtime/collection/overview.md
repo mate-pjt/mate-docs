@@ -230,11 +230,35 @@ Backend는 operation을 `COMPLETED`, `PARTIALLY_FAILED`, `FAILED` 가운데 하�
 - 성공한 operation 없이 직접 실패가 있으면 `FAILED`
 - 하나라도 terminal이 아니면 계속 `RUNNING`
 
-실패 endpoint를 갖춘 DAG finalizer는 필수 Task 실패를 발견하면 Backend operation failure API를 호출한다.
-Backend는 해당 operation을 `FAILED`로 닫고, 직접 후속 operation이 시작 전이면 `SKIPPED`,
+실패 endpoint를 갖춘 DAG finalizer는 확인된 필수 Task 실패를 Backend operation failure API로 전달한다.
+Backend가 아직 끝나지 않은 operation을 실패로 닫을 때는 직접 후속 operation도 시작 전이면 `SKIPPED`,
 이미 작업이 시작됐다면 `ABORTED`로 원자적으로 종료한다.
+이미 terminal인 operation에 대한 중복 요청은 기존 결과를 반환하므로, 완료 결과를 실패로 덮어쓰지 않는다.
 
-Airflow DagRun 상태와 Backend Run 상태는 별도 장부다. 실패 전달·재시도와 Backend operation의 terminal 상태를 함께 확인하고, DagRun 실패만으로 Backend Run의 종료를 추정하지 않는다.
+### 통합 공고 수집의 실패 판정과 통지
+
+통합 공고 수집 DAG `nara_bid_notice_enrichment_sync`는 공고 목록, 면허제한, 참가가능지역, 구매품목의
+종료를 다음 세 단계로 나눈다. 이 절의 Task 구성과 통지 복구 절차를 다른 DAG에 그대로 적용하지 않는다.
+
+| 단계 | 확인하거나 수행하는 일 | 성공의 의미 |
+| --- | --- | --- |
+| 상태 관찰 `observe_*_operation` | 같은 DagRun의 필수 Task 상태, mapped 계획, 분기 기록과 완료 결과를 읽는다. | 관찰 Task가 성공해도 판정값은 `FAILED`, `UPSTREAM_FAILED`, `UNCONFIRMED`일 수 있다. |
+| 실패 통지 | 확인된 직접 실패를 같은 `collectionRunId`와 operation에 전달한다. | `NOTIFIED`는 Backend terminal 응답을 확인했다는 뜻이며 수집 성공이 아니다. 통지가 필요 없으면 `NOT_REQUIRED`를 반환한다. |
+| 최종 결과 확인 `assert_*_operation_result` | 수집 성공 판정과 통지 경로의 실제 종료 상태를 확인한다. | 수집 실패나 미확인이 남으면 실패하여 최종 DagRun 결과에 남긴다. |
+
+관찰은 Task 재시도 중이거나 상태·계획·분기 기록이 누락됐을 때 성공을 추정하지 않는다.
+정상 0건은 정상 원문과 완료 결과로, 빈 mapped 작업이나 선택되지 않은 분기의 `skipped`는
+실제 계획과 분기 기록으로 설명되어야 한다. 설명되지 않는 skip은 `UNCONFIRMED`로 남기며
+Backend 실패도 임의로 확정하지 않는다.
+
+Backend 통신의 일시 오류는 통지 Task에서 재시도한다. 통지가 성공해도 이미 실패한 수집 Task와
+최종 결과 확인 Task를 성공으로 바꾸지 않는다. 통지 복구가 끝난 뒤에도 실제 수집 실패는 최종 DagRun 실패로 남는다.
+면허제한이 실패했다는 이유로 독립된 참가가능지역·구매품목 수집까지 실패시키지 않으며,
+이미 저장한 원문과 완료 결과도 보존한다. 선행 공고 목록 실패로 후속 operation을 닫는 경우와는 구분한다.
+
+Airflow DagRun 상태와 Backend Run 상태는 별도 장부다. DagRun 실패만으로 Backend Run의 종료를 추정하지 않는다.
+통신 복구 후에는 [같은 회차의 실패 통지만 복구하는 절차](recovery-and-readiness.md#같은-회차의-실패-통지만-복구하기)에 따라
+해당 통지 Task만 다시 실행한다. 실패 통지를 보내기 위해 원문 수집 전체를 다시 실행하지 않는다.
 
 ## 전체 순서
 
@@ -264,8 +288,9 @@ sequenceDiagram
         B-->>A: operationStatus와 runStatus
     else 명시적 실패 finalizer 실행
         A->>B: operation failure
-        B-->>A: FAILED와 후속 SKIPPED/ABORTED
+        B-->>A: 실패 종료 결과 또는 기존 terminal 결과
     end
+    Note over A: 통합 공고 수집은 최종 결과 확인 Task로 실제 수집 실패를 보존
 ```
 
 ## 책임 표
@@ -325,7 +350,11 @@ Operation이 `PARTIALLY_FAILED`여도 정상 item은 업무 데이터에 반영�
 
 - [시스템 전체 구조](../../overview/system-overview.md)
 - [Source payload 처리](source-payload-processing.md)
+- [Source payload 복구와 readiness](recovery-and-readiness.md)
 - [ADR-0001 Airflow를 주 수집 오케스트레이터로 사용](../../decisions/ADR-0001-use-airflow-for-collection.md)
 - [ADR-0005 Window 기반 수집과 Collection Run 사용](../../decisions/ADR-0005-window-collection-run-pattern.md)
 - [ADR-0006 Backend 소유 비동기 Source Payload 처리 Job 사용](../../decisions/ADR-0006-backend-owned-async-source-payload-processing.md)
 - [개찰·낙찰 결과 수집](bid-results.md)
+
+통합 공고 수집의 판정 기준은 [실제 Task 상태·계획·분기 판정](https://github.com/mate-pjt/mate-pipelines/blob/08d8a118880ec892c1d7889804087f6f14841fcf/components/mate_pipelines/bid_notice_enrichment/operation_finalization.py),
+관찰·통지·최종 판정의 분리는 [종료 Task 구성](https://github.com/mate-pjt/mate-pipelines/blob/08d8a118880ec892c1d7889804087f6f14841fcf/components/mate_pipelines/bid_notice_enrichment/collection_run_flow.py)에서 확인한다.
