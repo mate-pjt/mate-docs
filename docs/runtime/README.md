@@ -13,6 +13,10 @@
 5. [개찰·낙찰 결과 수집](collection/bid-results.md) — 개찰 요약부터 최종 낙찰까지의 단계별 수집
 6. [지역 기준정보 운영](reference-data/regions.md) — 외부 공식 자료에서 Backend 지역 마스터와 검색 매핑 후보까지
 
+## Backend 배포와 수집 정지
+
+- [중단이 필요한 Backend 배포](deployment/backend-maintenance.md) — 정책·도구가 설치된 환경의 일반 배포와 중단 필요 배포 선택, 수집 정지·서버 교체·복원 순서와 실패 경계
+
 ## 로그인과 회사 등록
 
 - [Google 브라우저 로그인 Runtime](auth/google-browser-login.md) — 브라우저 redirect부터 Google 검증, 가입 또는 session 교환까지
