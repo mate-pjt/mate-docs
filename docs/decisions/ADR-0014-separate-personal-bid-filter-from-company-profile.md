@@ -42,9 +42,9 @@ Accepted
 
 “필터 비우기”는 개인 row를 삭제하지 않는다. 모든 선택이 빈 `PersonalBidNoticeFilter` snapshot을 저장한다. 이 명시적 빈 snapshot도 저장값이므로 다음 조회에서 회사 기본값으로 되돌아가지 않는다.
 
-회사의 현재 값으로 다시 시작하는 동작은 Web 참고 구현의 **회사 정보로 필터 가져오기** 버튼과 전용 import API로만 수행한다. Import는 merge가 아니라 전체 교체다. 현재 회사에서 계산한 지역·업종·금액대를 저장하고, 회사에서 오지 않는 다른 개인 field는 빈 값 또는 기본값으로 초기화한다.
+회사의 현재 값으로 다시 시작하는 동작은 Web 참고 구현의 **회사 정보로 필터 가져오기** 버튼과 전용 import API로만 수행한다. Import는 merge가 아니라 전체 교체다. 현재 회사에서 계산한 지역·업종·금액대를 저장하고, 회사에서 오지 않는 다른 개인 field는 빈 값 또는 기본값으로 초기화한다. 다만 회사에서 가져올 지역·업종·금액대가 전부 비어 있으면 교체하지 않는다. 저장된 개인 snapshot과 version을 그대로 돌려주고, 저장 이력이 없는 계정에는 빈 row를 만들지 않고 회사 기본값 응답을 돌려준다. 가져올 값이 없는 import가 사용자가 고른 조건을 지우면 사용자는 아무것도 얻지 못한 채 설정만 잃기 때문이다.
 
-Import는 회사를 잠근 뒤에도 사용자의 활성 소속을 다시 확인한다. 회사가 없거나 그 사이 소속이 바뀌면 기존 개인 snapshot을 수정하지 않고 실패한다. 성공한 import도 `account_bid_notice_filters`만 쓰며 회사 table을 변경하지 않는다.
+Import는 회사를 잠근 뒤에도 사용자의 활성 소속을 다시 확인한다. 회사가 없거나 그 사이 소속이 바뀌면 기존 개인 snapshot을 수정하지 않고 실패한다. 화면은 사용자가 확인한 회사 ID(`confirmedCompanyId`)를 선택적으로 보낼 수 있다. 값이 있고 실행 시점의 소속 회사와 다르면 개인 snapshot을 바꾸지 않고 conflict로 거절한다. 사용자가 본 회사와 다른 회사의 조건이 저장되는 것을 막기 위해서다. 거절 응답은 다른 회사의 존재 여부를 드러내지 않도록 일반 conflict와 같다. 값을 보내지 않으면 현재 소속 회사 기준으로 가져온다. 성공한 import도 `account_bid_notice_filters`만 쓰며 회사 table을 변경하지 않는다.
 
 개인 저장, 비우기와 import는 `expectedVersion`으로 동시 편집을 보호한다. 같은 version과 같은 값의 replay는 멱등하게 성공하지만, 오래된 version으로 다른 값을 쓰면 conflict를 반환한다.
 
@@ -67,7 +67,7 @@ Import는 회사를 잠근 뒤에도 사용자의 활성 소속을 다시 확인
 
 ## 계약 검증 기준
 
-검증 기준은 SAVED·COMPANY_DEFAULT·EMPTY_DEFAULT의 우선 관계, 조회의 무저장, 명시적 빈 snapshot, 전체 교체 import, 소속·version 충돌 시 보존과 개인 mutation의 회사 데이터 비변경이다.
+검증 기준은 SAVED·COMPANY_DEFAULT·EMPTY_DEFAULT의 우선 관계, 조회의 무저장, 명시적 빈 snapshot, 전체 교체 import, 가져올 값이 없는 import의 보존, 소속·확인한 회사·version 충돌 시 보존과 개인 mutation의 회사 데이터 비변경이다.
 
 ## 관련 문서
 
