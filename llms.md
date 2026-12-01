@@ -53,6 +53,7 @@
 - 개찰·낙찰 결과가 들어오는 과정: [개찰·낙찰 결과 수집](docs/runtime/collection/bid-results.md)
 - 지역 기준정보의 생성·적용 경계: [지역 기준정보 운영](docs/runtime/reference-data/regions.md)
 - 공고를 조회하는 API 관점: [입찰공고 공개 API](docs/api/bid-notices.md)
+- 알림을 켠 공고를 관리하는 API 관점: [공고 알림 관리 API](docs/api/bid-notice-alerts.md)
 - 원본 데이터를 도메인 데이터로 바꾸는 과정: [Source payload 처리](docs/runtime/collection/source-payload-processing.md)
 - 사용자 알림 변경을 여러 서버와 브라우저에 전달하는 과정: [사용자 알림 실시간 변경 신호](docs/architecture/account-notification-realtime.md)
 - Google 로그인 브라우저 왕복과 세션: [Google 브라우저 로그인 Runtime](docs/runtime/auth/google-browser-login.md)
