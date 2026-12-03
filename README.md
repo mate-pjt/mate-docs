@@ -79,3 +79,4 @@ Open folder as vault -> /Users/sanghoon/Desktop/shoon/project/mate/mate-docs
 ```
 
 모든 문서는 Markdown이므로 GitHub, Obsidian과 AI 도구에서 같은 링크 구조로 읽을 수 있습니다.
+
