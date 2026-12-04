@@ -170,6 +170,8 @@ in-place finalization은 승인한 기존 소속의 직급·권한을 같은 회
 
 source는 받은 제안을 사유와 함께 거절할 수 있고, 인증 회사 검토자는 검토가 열린 cross-company 사건을 사유와 함께 거절할 수 있다. 어느 쪽의 거절인지 기록하며, 해당 거절부터 3일의 이의제기 기회를 둔다.
 
+- 인증 회사 검토자가 거절한 사건(`rejectionOrigin = TARGET_REVIEW_REJECTED`)이면 source 구성원이 사건을 조회할 때 응답의 `rejectionReason`에 검토자가 남긴 사유가 담긴다. 이의제기 전에 거절 이유를 알 수 있게 하기 위해서다.
+- `rejectionReason`은 다음 경우 `null`이다. source가 제안을 거절한 사건(`SOURCE_PROPOSAL_DECLINED`, 이 사유는 `proposalResponse.reason`에 있다), 인증 회사 검토자 쪽 조회, 사유가 저장되지 않은 예전 거절 건.
 - source의 활성 구성원 중 `이의제기 제출` leaf를 가진 사람만 기한 전에 이의제기할 수 있다.
 - 이의제기는 case를 `APPEAL_SUBMITTED`로 바꾸고 revision을 올린다.
 - 운영 재검토 뒤 새 거절이 생기면 다시 이의제기할 수 있다. 과거 접수·운영 판정·제안 응답은 이력으로 보존하며, 과거 요청의 재시도는 새 거절에 대한 새 접수가 아니다.
