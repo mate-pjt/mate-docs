@@ -57,7 +57,7 @@ current_workflow() { [[ -s "$STATE_FILE" ]] && head -n 1 "$STATE_FILE" || true; 
 
 harness_path_allowed() {
   case "${1#./}" in
-    AGENTS.md|CLAUDE.md|.agents/*|.github/pull_request_template.md) return 0 ;;
+    AGENTS.md|CLAUDE.md|.gitattributes|.agents/*|.github/pull_request_template.md) return 0 ;;
     *) return 1 ;;
   esac
 }
@@ -75,7 +75,7 @@ validate_harness_diff() {
 # plan이 key를 갖고 branch 이름이 같은 key를 포함하는지 확인한다.
 validate_plan_and_branch() {
   local key branch
-  [[ -f "$PLAN_FILE" ]] || die "plan not found: $PLAN_FILE (형식은 AGENTS.md '작업 방식' 3번)"
+  [[ -f "$PLAN_FILE" ]] || die "plan not found: $PLAN_FILE (형식은 AGENTS.md '작업 방식' 4번)"
   key="$(plan_key)"
   [[ -n "$key" ]] || die "plan requires plane_issue: MATEP-n or task_key: TASK-YYYYMMDD-slug"
   branch="$(branch_name)"
@@ -144,6 +144,8 @@ guard_commit() {
   type="$(plan_value pr_type)"
   [[ -n "$type" ]] || { [[ "$workflow" == docs ]] && type=docs || type=harness; }
   python3 "$ROOT_DIR/scripts/check_docs_policy.py"
+  # 하네스 작업은 스크립트 문법·회귀 검사도 커밋 전에 통과해야 한다.
+  [[ "$workflow" == harness-maintenance ]] && { "$ROOT_DIR/.agents/bin/harness-check" || die "harness-check failed"; }
   git -C "$ROOT_DIR" rev-parse --verify --quiet "$BASE_REF" >/dev/null || die "base ref not found: $BASE_REF (git fetch origin)"
   base="$(git -C "$ROOT_DIR" merge-base HEAD "$BASE_REF")"
   python3 "$ROOT_DIR/.agents/bin/pr-size.py" --root "$ROOT_DIR" --base "$base" --type "$type" --exception "$(plan_value size_exception)"
@@ -158,7 +160,7 @@ start_workflow() {
   printf '%s\n' "$workflow" > "$STATE_FILE"
   case "$workflow" in
     docs) file="docs/engineering/documentation.md, then .agents/pstack/skills/technical-writing/SKILL.md and unslop/SKILL.md" ;;
-    harness-maintenance) file="AGENTS.md (harness paths only: AGENTS.md, CLAUDE.md, .agents/**, .github/pull_request_template.md)" ;;
+    harness-maintenance) file="AGENTS.md (harness paths only: AGENTS.md, CLAUDE.md, .gitattributes, .agents/**, .github/pull_request_template.md)" ;;
     *) file=".agents/pstack/skills/poteto-mode/SKILL.md, then .agents/pstack/skills/poteto-mode/playbooks/$workflow.md" ;;
   esac
   echo "workflow: $workflow"
