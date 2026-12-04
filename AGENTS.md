@@ -25,10 +25,9 @@ PR은 독립적으로 merge, review, revert 가능한 최소 단위다. 작업�
 
 ## 다른 저장소 변경 뒤 문서 갱신
 
-- 백엔드·API 계약이 바뀌는 작업은 끝날 때 이 저장소에 문서 갱신 PR을 같이 올린다.
-- API는 테스트 환경 Swagger와 Backend 코드(Controller, request/response DTO, 테스트)를 기준으로 `docs/api/`에 문서화한다. 새 API 문서는 `docs/api/README.md` 목록에 넣는다.
-- 이 규칙은 `docs/engineering/documentation.md`의 Wiki Update Check보다 우선한다. 백엔드·API 계약 변경은 `NOT_REQUIRED`로 끝내지 않는다.
-- 문서 PR 제목과 branch에는 원래 작업의 Plane key를 넣고, 본문에 원래 PR 링크를 둔다.
+- 기록 위치를 나눈다. API 계약(요청·응답·오류)은 Backend Swagger, 이슈와 진행 상황은 Plane, 이 저장소는 도메인 의미·시스템 구조·결정 이유처럼 오래 가는 지식이다.
+- API가 바뀌었다는 이유만으로 이 저장소를 고치지 않는다. 다른 저장소의 변경으로 기존 문서나 ADR의 설명이 실제 동작과 달라질 때만 그 부분을 고친다(`docs/engineering/documentation.md`의 Wiki Update Check).
+- 고칠 때는 문서 PR 제목과 branch에 원래 작업의 Plane key를 넣고, 본문에 원래 PR 링크를 둔다.
 
 ## PR 크기
 
@@ -102,5 +101,5 @@ pstack과 이 문서가 충돌하면 이 문서를 따른다.
 | 진행 상태·작업 관리 구조 금지 | `scripts/check_docs_policy.py` (CI, `guard commit`) |
 | PR 크기 상한, branch·key 일치, 증거 manifest | `.agents/bin/workflow guard commit` |
 | 하네스 스크립트 문법 | `.agents/bin/harness-check` |
-| 백엔드·API 변경 뒤 문서 PR | 없음(판단 필요) — 작업 보고에서 확인 |
+| 다른 저장소 변경으로 기존 문서가 틀려지면 그 부분만 수정 | 없음(판단 필요) — 작업 보고에서 확인 |
 | 문서가 코드·Swagger와 일치 | 없음(판단 필요) — 리뷰 |
