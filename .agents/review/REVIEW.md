@@ -7,7 +7,6 @@
 - 규칙 파일: AGENTS.md "반복 실수" 표의 "문서가 코드·Swagger와 일치 — 없음(판단 필요) — 리뷰" 행,
   "다른 저장소 변경으로 기존 문서가 틀려지면 그 부분만 수정 — 없음(판단 필요)" 행, "문서 정책", "다른 저장소 변경 뒤 문서 갱신",
   docs/engineering/documentation.md(문서 종류, Wiki Update Check). 이 저장소에는 .agents/rules/가 없다.
-- 렌즈: 없음(계획 R7). 지적 근거가 없고 문서 일치 점검은 이 체크리스트로 충분하다.
 -->
 # mate-docs 리뷰 기준
 
