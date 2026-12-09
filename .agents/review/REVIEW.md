@@ -48,4 +48,5 @@ API 계약은 Backend Swagger, 진행 상황은 Plane이 소유한다(AGENTS.md 
 
 - 문장 다듬기 취향, 문서 범위 밖 개선 제안.
 - Wiki Update Check 판정이 `NOT_REQUIRED`인 변경에 "문서도 고치라"는 지적(기본 판정이 `NOT_REQUIRED`다, documentation.md).
-- CI가 강제하는 것: `scripts/check_docs_policy.py`(docs-policy CI, `guard commit`), PR 크기·key·증거.
+- CI가 강제하는 것: `scripts/check_docs_policy.py`가 잡는 문서 정책 위반(docs-policy CI).
+  PR 크기·증거는 로컬 `guard commit`만 검사하고 CI는 막지 않으므로 여기서 빼지 않는다. 원래 작업의 key는 1절에서 확인한다.
