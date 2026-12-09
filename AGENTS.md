@@ -89,7 +89,7 @@ pstack과 이 문서가 충돌하면 이 문서를 따른다.
 - 비밀값, 실제 환경값, access token, private payload를 문서에 쓰지 않는다.
 - branch와 PR 제목에는 Plane key(`MATEP-n`) 또는 task key를 넣는다. PR 본문에는 Plane 이슈 링크를 넣는다.
 - 사용자에게 하는 설명은 결과와 전후 변화를 먼저, 근거를 그다음에 쓴다(`.agents/docs/user-explanation.md`).
-- 하네스 전용 작업(`harness-maintenance`)은 `AGENTS.md`, `CLAUDE.md`, `.agents/**`, `.github/pull_request_template.md`만 바꾸며 문서 경로가 섞이면 중단한다.
+- 하네스 전용 작업(`harness-maintenance`)은 `AGENTS.md`, `CLAUDE.md`, `.gitattributes`, `.agents/**`, `.github/pull_request_template.md`만 바꾸며 문서 경로가 섞이면 중단한다.
 - PR 리뷰 봇: mate-pjt/agent-tools. 이 저장소의 리뷰 기준·위험도·렌즈는 .agents/review/에 있고, 바꾸면 사람이 merge한다.
 
 ## 반복 실수는 검사로 막는다
