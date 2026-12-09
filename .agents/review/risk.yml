@@ -1,0 +1,9 @@
+# mate-docs 위험도 규칙(초안). agent-tools 기본 규칙에 더한다. 기본 High 규칙은 끌 수 없다.
+# 근거: AGENTS.md "반복 실수" 표 — 진행 상태·작업 관리 구조 금지는 scripts/check_docs_policy.py가 강제한다(CI, guard commit).
+#       이 검사를 바꾸면 기준 완화가 될 수 있어 정책 파일(High)로 본다.
+#       mine-findings 2건은 하네스뿐이라 다른 경로는 더하지 않는다. 문서 저장소라 product·test는 두지 않는다
+#       (두면 모든 문서 PR이 "테스트 없음" 보통이 된다).
+version: 1
+
+# ---- High (사람이 merge)
+policy: ["scripts/check_docs_policy.py"]
