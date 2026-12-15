@@ -69,14 +69,14 @@ flowchart LR
 | `totalElements` | 필터 뒤 고유 공고 수 | 필터 뒤 canonical 표시 행 수 |
 | 공통 조건 | 검색어, 공고 유형, 지역, 업종, 계약방법, page, size | 왼쪽과 같음 |
 | 전용 조건 | 원천·진행 상태, 게시일·마감일, 추정가격 | `dateType`, 행 기준 `amountType`, `regionOnly`, `jointContract` |
-| 정렬 | 마감일·게시일·추정가격 정렬 | `ALL`·`CLOSING_SOON`은 마감 빠른 순, `RESULT`는 개찰 최신 순 |
+| 정렬 | 마감일·게시일·추정가격 정렬 | `ALL`은 기본적으로 공고 게시일 최신순, `CLOSING_SOON`은 마감 빠른 순, `RESULT`는 개찰 최신 순 |
 | 금지 조합 | `view` 전용 조건을 보내지 않음 | 기존 상태·기간·추정가격 조건과 `view` 정책을 섞지 않음 |
 
 지원하지 않는 두 계약의 조건을 섞거나 알 수 없는 query parameter를 보내면 `400`으로 거절한다.
 
 | `view` | 포함 의미 | 정렬 |
 | --- | --- | --- |
-| `ALL` | 시작 전 또는 진행 중 공고 | 투찰 마감 빠른 순 |
+| `ALL` | 시작 전 또는 진행 중 공고 | 나라장터 공고 게시일 최신순이 기본이며 마감 빠른 순도 선택 가능 |
 | `CLOSING_SOON` | 조회 시점보다 뒤이고 3일 안에 마감하는 활성 공고 | 투찰 마감 빠른 순 |
 | `RESULT` | 분류별 최신 재입찰 회차 중 결과가 발표된 행 | 결과 개찰 시각 최신 순 |
 
@@ -134,7 +134,7 @@ Count와 page는 같은 행 집합과 같은 DB snapshot을 사용한다. 주 �
 - `regionOnly`: 선택 지역 제한이 실제로 일치하는 공고만 조회
 - `jointContract`: `ALL`, 지역의무 공동도급 `REQUIRED`, 그 밖의 공동수급 가능 `AVAILABLE` 구분
 
-범위 기준값이 없는 행을 다른 금액이나 날짜로 보간해 포함하지 않는다. `RESULT`의 날짜 범위는 개찰일 기준이므로 `dateType`을 받지 않고 `openAt,desc`만 지원한다. 이 `openAt`은 실제 개찰 시각을 우선하고, 아직 없으면 결과의 예정 개찰 시각과 공고 개찰 시각 순으로 사용한다. `ALL`과 `CLOSING_SOON`은 `bidCloseAt,asc`만 지원한다. `view`가 정한 정책과 기존 상태·기간·금액 조건을 섞거나 알 수 없는 query parameter를 보내면 `400`으로 거절한다.
+범위 기준값이 없는 행을 다른 금액이나 날짜로 보간해 포함하지 않는다. `RESULT`의 날짜 범위는 개찰일 기준이므로 `dateType`을 받지 않고 `openAt,desc`만 지원한다. 이 `openAt`은 실제 개찰 시각을 우선하고, 아직 없으면 결과의 예정 개찰 시각과 공고 개찰 시각 순으로 사용한다. `ALL`에서 정렬을 생략하면 `noticePublishedAt,desc`를 적용한다. 게시일이 같으면 공고 ID가 큰 순으로, 게시일이 없는 공고는 마지막에 표시한다. `ALL`에서 마감이 가까운 순으로 보려면 `bidCloseAt,asc`를 지정한다. `CLOSING_SOON`은 `bidCloseAt,asc`만 지원한다. `view`가 정한 정책과 기존 상태·기간·금액 조건을 섞거나 알 수 없는 query parameter를 보내면 `400`으로 거절한다.
 
 ## 6. 상태와 최신성을 숫자와 따로 본다
 
