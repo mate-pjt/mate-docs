@@ -206,7 +206,7 @@ Web 참고 구현은 access JWT를 메모리에 두고 보호 API의 Bearer 인�
 
 refresh 요청은 현재 허용된 Origin과 refresh 쿠키로 세션·계정 상태를 확인한다. 같은 session ID에서 refresh digest를 회전시키고 access를 새로 발급하되 절대 만료를 연장하지 않는다. 로그인하거나 회전한 지 30초 안에 현재 credential로 다시 요청하면 회전하지 않고 access만 새로 발급한다. 이 요청은 로그인 시작 당시 returnOrigin과 다시 결합하는 완료 API가 아니다.
 
-새로고침을 연달아 하거나 탭 여러 개를 함께 열면 회전 직전의 credential이 늦게 도착할 수 있다. 회전한 지 30초 안이면 횟수와 관계없이 받아 이미 발급한 현재 credential을 다시 준다. 훔친 직전 credential도 이 시간에는 통하지만, 겹친 요청과 구분할 방법이 없어 시간을 짧게 둔 선택이다. 30초가 지난 직전 credential이나 두 번 이상 지난 credential을 제출하면 digest mismatch로 세션을 폐기한다.
+새로고침을 연달아 하거나 탭 여러 개를 함께 열면 회전 직전의 credential이 늦게 도착할 수 있다. 회전한 지 30초 안이면 횟수와 관계없이 받아 이미 발급한 현재 credential을 다시 준다. 훔친 직전 credential도 이 시간에는 통하지만, 겹친 요청과 구분할 방법이 없어 시간을 짧게 둔 선택이다. 회전한 지 30초가 지난 직전 credential이나 그보다 더 오래된 credential을 제출하면 digest mismatch로 세션을 폐기한다.
 
 다음 refresh credential은 직전 credential과 서버 비밀키로 계산한다. 그래서 원문을 DB에 보관하지 않고도 늦게 온 요청에 같은 값을 다시 줄 수 있다. 로그인할 때 만드는 첫 credential은 무작위 값이다.
 
