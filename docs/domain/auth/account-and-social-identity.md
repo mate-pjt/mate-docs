@@ -126,7 +126,7 @@ Google callback 검증 뒤 `GOOGLE + sub`가 이미 저장돼 있으면 Mate는 
 일반 화면을 처음 열 때 Web 참고 구현은 별도 `/me` endpoint가 아니라 `POST /api/v1/auth/token/refresh`를 호출한다. Backend는 refresh cookie가 가리키는 session과 Account를 확인하고 다음을 함께 돌려준다.
 
 - 새 access token
-- 같은 session ID에 묶인 회전된 refresh credential
+- 같은 session ID에 묶인 현재 refresh credential. 매번 새로 바꾸지는 않으며, 바꾸는 조건은 [로그인 이후 access·refresh·로그아웃](../../runtime/auth/google-browser-login.md#6-로그인-이후-accessrefresh로그아웃)에서 설명한다.
 - Account ID와 연락용 이메일
 - 활성 회사 소속과 역할이 있으면 그 문맥
 - 회사 온보딩 상태와 가능한 동작
