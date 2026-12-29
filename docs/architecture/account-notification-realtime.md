@@ -4,15 +4,17 @@
 
 사용자 알림의 원본은 Backend DB다. WebSocket 메시지는 알림 내용이나 정확한 미확인 수를 대신하지 않고, 로그인한 사용자에게 "원본을 다시 조회할 때"임을 알려주는 짧은 신호다.
 
-이 경계를 유지하면 신호가 중복되거나 연결이 잠시 끊겨도 알림 행과 읽음 상태는 변하지 않는다. Web은 최초 진입, 재연결, 변경 신호 수신 때 REST로 현재 상태를 다시 맞춘다.
+이 경계를 유지하면 신호가 중복되거나 연결이 잠시 끊겨도 그 자체로 저장된 알림과 읽음·숨김 상태는 변하지 않는다. Web은 최초 진입, 재연결, 변경 신호 수신 때 REST로 현재 상태를 다시 맞춘다.
 
 ## 실행 흐름
 
-1. Backend transaction이 사용자 알림 행을 새로 만들거나 알림을 최초로 읽음 상태로 바꾼다.
-2. PostgreSQL은 transaction이 commit된 뒤 계정 식별자만 `NOTIFY`한다. rollback되거나 실제 변경이 없으면 신호를 보내지 않는다.
+1. Backend transaction이 사용자에게 바로 보이는 알림 행을 새로 만들거나, 밤 시간 보류를 풀거나, 숨기지 않은 알림을 최초로 읽음 처리하거나, 받은 알림을 최초로 숨긴다. 보류할 알림은 저장할 때가 아니라 보류가 풀릴 때 신호를 보낸다.
+2. PostgreSQL은 transaction이 commit된 뒤 계정 식별자만 `NOTIFY`한다. rollback되면 행 변경과 신호가 함께 취소되고, 실제 변경이 없는 요청도 신호를 보내지 않는다.
 3. 모든 Backend 인스턴스의 전용 `LISTEN` connection이 같은 신호를 받는다.
 4. 각 인스턴스는 자신에게 연결된 해당 계정의 STOMP session에 `NOTIFICATION_CHANGED`만 보낸다.
 5. Web은 신호를 받으면 미확인 수와 필요한 알림 목록을 REST로 다시 조회한다.
+
+삭제는 행을 지우는 대신 `deleted_at`에 최초 서버 시각을 기록한다. 이미 숨긴 알림을 다시 삭제하면 행이 바뀌지 않으므로 신호도 보내지 않는다. 어떤 알림이 삭제 대상인지와 구독 해제와의 차이는 [받은 알림 삭제](../domain/notification/overview.md#받은-알림-삭제)를 따른다.
 
 PostgreSQL은 Backend 인스턴스 사이의 fan-out만 담당한다. Spring Simple Broker는 한 인스턴스가 보유한 local session으로 전달하는 역할만 한다. 따라서 외부 message broker 없이 여러 Backend 인스턴스에 연결된 사용자를 모두 깨울 수 있다.
 
@@ -36,7 +38,7 @@ PostgreSQL은 Backend 인스턴스 사이의 fan-out만 담당한다. Spring Sim
 
 ## 책임 경계
 
-- Backend DB와 REST: 알림 행, 읽음 상태, 정확한 미확인 수의 원본
+- Backend DB와 REST: 알림 행과 읽음·숨김 상태의 원본, 숨긴 행과 보류 중인 행을 제외한 목록·집계와 정확한 미확인 수
 - PostgreSQL `LISTEN/NOTIFY`: commit된 변경을 모든 Backend 인스턴스에 알리는 짧은 신호
 - Backend WebSocket/STOMP: 인증된 계정의 local session 격리와 변경 신호 전달
 - Web: 연결·재연결, user queue 구독, 신호 수신 뒤 REST 재동기화
